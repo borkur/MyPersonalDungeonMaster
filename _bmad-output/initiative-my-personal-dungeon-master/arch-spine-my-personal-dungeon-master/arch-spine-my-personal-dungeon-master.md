@@ -48,7 +48,7 @@ flowchart LR
   PWA["Web app (PWA)<br/>TypeScript"] -->|actions| DM["DM service<br/>Python"]
   PWA -->|reads and live updates<br/>through access rules| DB[("Supabase<br/>Postgres, Auth, Realtime")]
   DM -->|writes events and projections<br/>service role| DB
-  DM -->|LLM port| LLM["LLM provider<br/>Gemini first"]
+  DM -->|LLM port| LLM["LLM provider<br/>Claude first"]
   DM -->|reads| SRD[("SRD snapshot<br/>in Postgres")]
 ```
 
