@@ -1,0 +1,47 @@
+# Epic 1 stories, in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "A player creates a table and gets a join link"
+description = "A player creates a table and receives a join link, and the table survives a restart of the DM service. A person creates the Supabase project and supplies its URL and keys."
+verify = "Run the DM container locally against the Supabase project, create a table, see a join link, restart the container, and find the table still stored."
+covers = ["E01-REQ-02", "E01-REQ-06"]
+okrs = ["OKR-1"]
+invariants = []
+context = ["_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md"]
+after = []
+hitl = true
+risk = "medium"
+refine = true
+plan_checkpoint = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Other players join by link and only members see the table"
+description = "Players open the link on their own devices, enter a display name, and become members, while anyone else is refused."
+verify = "Two more people open the link on separate devices, enter names, and appear as members; a bad link shows an error; a non-member query returns no rows."
+covers = ["E01-REQ-03", "E01-REQ-04", "E01-REQ-05", "E01-REQ-08"]
+okrs = ["OKR-1"]
+invariants = []
+context = ["_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "The app installs on a phone and a returning member finds their table"
+description = "The deployed app installs on a phone, and a member who reopens it on the same device lands back in their table. A person chooses and sets up the hosting."
+verify = "On the deployed site, install the app on a phone, close and reopen it, and find the same table and membership."
+covers = ["E01-REQ-01", "E01-REQ-07"]
+okrs = ["OKR-1"]
+invariants = []
+context = ["_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md"]
+after = [2]
+hitl = true
+risk = "low"
+refine = true

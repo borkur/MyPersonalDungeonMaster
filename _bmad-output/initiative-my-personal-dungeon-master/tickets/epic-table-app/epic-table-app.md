@@ -29,7 +29,7 @@ A group of 3-4 players installs the web app, joins the same table by link, and f
 
 | ID | Measure | Baseline | Passable | Good | Excellent | How Measured | Owning Stories |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| OKR-1 | A group of 3-4 players finishes a session and asks to play again | None | One group does it | Not set | Not set | Owner asks the group after the session | Unsliced |
+| OKR-1 | A group of 3-4 players finishes a session and asks to play again | None | One group does it | Not set | Not set | Owner asks the group after the session | S1, S2, S3 |
 
 ## Requirements
 
@@ -46,7 +46,9 @@ A group of 3-4 players installs the web app, joins the same table by link, and f
 
 | Story | Chunky Vertical Slice | Requirements Covered | Binding Invariants | OKRs Moved |
 | --- | --- | --- | --- | --- |
-| Unsliced | Stories are planned after this refinement is approved | E01-REQ-01 to E01-REQ-08 | None | OKR-1 |
+| **S1** | A player creates a table and gets a join link | E01-REQ-02, E01-REQ-06 | None | OKR-1 |
+| **S2** | Other players join by link and only members see the table | E01-REQ-03, E01-REQ-04, E01-REQ-05, E01-REQ-08 | None | OKR-1 |
+| **S3** | The app installs on a phone and a returning member finds their table | E01-REQ-01, E01-REQ-07 | None | OKR-1 |
 
 ## Done when
 
@@ -72,5 +74,6 @@ A group of 3-4 players installs the web app, joins the same table by link, and f
 - Assumption: Any player can create a table and becomes its first member.
 - Assumption: A member enters a display name when joining.
 - Assumption: v1 has no hard member cap; 3-4 players is the target.
-- Open question: Can a player rejoin as the same member after clearing browser data or on another device? Owner: Borkur.
+- Decision: 2026-12-15 — v1 restores membership on the same device only. Clearing browser data or using another device creates a new member, and the owner sorts it out by hand. Recovery arrives with accounts.
+- Parked: OKR-1 measurement clause — the owner measures OKR-1 by asking the group after a session (initiative decision, 2026-12-15), so no requirement here records it.
 - Open question: Can a table link be revoked or a table closed? Owner: Borkur.
