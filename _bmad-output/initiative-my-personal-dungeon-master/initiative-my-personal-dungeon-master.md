@@ -6,7 +6,8 @@ okrs: [OKR-1]
 sources:
   - _bmad-output/initiative-my-personal-dungeon-master/brainstorm-ai-dungeon-master/brainstorm-ai-dungeon-master.md
   - _bmad-output/initiative-my-personal-dungeon-master/brainstorm-ai-dungeon-master/ideas.md
-companions: []
+companions:
+  - _bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md
 after: []
 risk: medium
 ---
@@ -100,6 +101,7 @@ Secondary (built after the core):
 
 <!-- `type — location, section`, using `{project-root}`-relative paths or URLs. -->
 
+- architecture — `_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md` (AD-1 to AD-12)
 - brainstorm — `_bmad-output/initiative-my-personal-dungeon-master/brainstorm-ai-dungeon-master/brainstorm-ai-dungeon-master.md`
 - brainstorm log — `_bmad-output/initiative-my-personal-dungeon-master/brainstorm-ai-dungeon-master/ideas.md`
 - pitch — `_bmad-output/initiative-my-personal-dungeon-master/brainstorm-ai-dungeon-master/pitch.html`
