@@ -29,35 +29,36 @@ A group of 3-4 players runs a full D&D session with the AI Dungeon Master and as
 
 | ID | Measure | Baseline | Passable | Good | Excellent | How Measured | Owning Children |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| OKR-1 | A group of 3-4 players finishes a session and asks to play again | None | One group does it | Not set | Not set | Owner asks the group after the session | Unsliced |
+| OKR-1 | A group of 3-4 players finishes a session and asks to play again | None | One group does it | Not set | Not set | Owner asks the group after the session | All epics (manual measure) |
 
 ## Capabilities
 
 <!-- Preserve upstream `INIT-01..` (program), `CAP-N` / `E01..` (initiative), or `BR-N` / `R<n>` (non-PRD/legacy) IDs verbatim without renumbering. -->
 
-Core (all six confirmed for v1):
+Core (the six confirmed Musts, plus CAP-15 added at slicing):
 
 | ID | Capability / Workstream | Owning Children | OKRs Moved |
 | --- | --- | --- | --- |
-| CAP-1 | Campaign memory: NPCs remember table events, hold secrets, track trust per character, recall at moments that matter; players see their own character's trust | Unsliced | OKR-1 |
-| CAP-2 | Table channels: typed input, a shared area, private whispers, and a side chat where the DM asks whether talk was game-related; a DM's-turn notification | Unsliced | OKR-1 |
-| CAP-3 | D&D rules lookup from the SRD 5.2 source | Unsliced | OKR-1 |
-| CAP-4 | Canon integrity: the canon witness rule and a fiction-only input channel | Unsliced | OKR-1 |
-| CAP-5 | Recap-first sessions: a "previously on" opening and a saved one-line cliffhanger | Unsliced | OKR-1 |
-| CAP-6 | Installable web app (PWA) with cloud storage | Unsliced | OKR-1 |
+| CAP-1 | Campaign memory: NPCs remember table events, hold secrets, track trust per character, recall at moments that matter; players see their own character's trust | epic-campaign-memory | OKR-1 |
+| CAP-2 | Table channels: typed input, a shared area, private whispers, and a side chat where the DM asks whether talk was game-related; a DM's-turn notification | epic-table-channels | OKR-1 |
+| CAP-3 | D&D rules lookup from the SRD 5.2 source | epic-rules-lookup | OKR-1 |
+| CAP-4 | Canon integrity: the canon witness rule and a fiction-only input channel | epic-canon-integrity | OKR-1 |
+| CAP-5 | Recap-first sessions: a "previously on" opening and a saved one-line cliffhanger | epic-recap-sessions | OKR-1 |
+| CAP-6 | Installable web app (PWA) with cloud storage | epic-table-app | OKR-1 |
+| CAP-15 | Scene play: the DM narrates scenes, voices every NPC and decides NPC actions in response to typed player actions | epic-scene-play | OKR-1 |
 
 Secondary (built after the core):
 
 | ID | Capability / Workstream | Owning Children | OKRs Moved |
 | --- | --- | --- | --- |
-| CAP-7 | Spotlight fairness: a private spotlight ledger and a per-player dial for how the DM draws them in | Unsliced | OKR-1 |
-| CAP-8 | Hidden stakes: the DM rolls consequences from a fixed world state and danger budget | Unsliced | OKR-1 |
-| CAP-9 | Three-question character onboarding | Unsliced | OKR-1 |
-| CAP-10 | See and delete: players see what was recorded about them and delete it | Unsliced | OKR-1 |
-| CAP-11 | Co-pilot mode for a human DM (largest; first to cut) | Unsliced | OKR-1 |
-| CAP-12 | Parchment export: a printable session keepsake | Unsliced | OKR-1 |
-| CAP-13 | Rules dial, from cinematic to by-the-book (largest; first to cut) | Unsliced | OKR-1 |
-| CAP-14 | Per-campaign DM voice and personality | Unsliced | OKR-1 |
+| CAP-7 | Spotlight fairness: a private spotlight ledger and a per-player dial for how the DM draws them in | epic-spotlight-fairness | OKR-1 |
+| CAP-8 | Hidden stakes: the DM rolls consequences from a fixed world state and danger budget | epic-hidden-stakes | OKR-1 |
+| CAP-9 | Three-question character onboarding | epic-quick-onboarding | OKR-1 |
+| CAP-10 | See and delete: players see what was recorded about them and delete it | epic-see-and-delete | OKR-1 |
+| CAP-11 | Co-pilot mode for a human DM (largest; first to cut) | epic-copilot-mode | OKR-1 |
+| CAP-12 | Parchment export: a printable session keepsake | epic-parchment-export | OKR-1 |
+| CAP-13 | Rules dial, from cinematic to by-the-book (largest; first to cut) | epic-rules-dial | OKR-1 |
+| CAP-14 | Per-campaign DM voice and personality | epic-dm-voice | OKR-1 |
 
 ## Invariants
 
@@ -79,7 +80,7 @@ Secondary (built after the core):
 <!-- Three to six verifiable end checks tied to `OKR-N` Passable/Good bounds, rollout gates, and production measurement. -->
 
 - A group of 3-4 players finishes one session and asks to play again (OKR-1 Passable).
-- That session opens with a recap and closes with a saved cliffhanger, and uses CAP-1 to CAP-6.
+- That session opens with a recap and closes with a saved cliffhanger, and uses CAP-1 to CAP-6 and CAP-15.
 - A test session with a trickster player shows a false "you promised" claim and an instruction-injection attempt both rejected (INV-1, INV-2).
 - A whisper reaches only its named recipients, and a player sees only their own character's trust (INV-5, INV-7).
 
@@ -109,6 +110,9 @@ Secondary (built after the core):
 <!-- Unsettled items only (`Assumption:`, `Open question:`, `Unknown:`, `Parked:`, `Decision:`, `Source conflict:`, `Waits on ... because:`, `Dropped:`). Cut if empty. -->
 
 - Decision: 2026-12-15 — hobby project for the owner and friends; keep process light. If it grows, product questions below go to John.
+- Decision: 2026-12-15 — added CAP-15 (scene play) because no capability owned the DM narrating and voicing NPCs.
+- Decision: 2026-12-15 — sliced into 15 epics, one per capability, core wave (epics 1-7) then secondary (8-15). Memory follows scene play. OKR-1 has no instrumentation epic; the owner asks the group.
+- Decision: 2026-12-15 — talk to Winston about the architecture before refining epic 1.
 - Assumption: In text v1 the DM attention phrase is a DM's-turn notification; voice comes later.
 - Open question: Who pays, one host or each player? Owner: Borkur.
 - Open question: Who owns campaign data when a player leaves? Owner: Borkur.

@@ -1,0 +1,135 @@
+# The initiative's epics, in build order. Core wave: 1-7. Secondary wave: 8-15.
+
+[[epic]]
+id = 1
+slug = "epic-table-app"
+title = "A group installs the app, joins one table and finds it saved"
+description = "A group of 3-4 players installs the web app, joins the same table, and finds it unchanged after closing and reopening."
+covers = ["CAP-6"]
+okrs = ["OKR-1"]
+
+[[epic]]
+id = 2
+slug = "epic-table-channels"
+title = "Players act by typing, share a table, whisper and use the side chat"
+description = "Players type actions into a shared area, whisper privately, and answer the DM's game-relevance questions in a side chat."
+covers = ["CAP-2"]
+okrs = ["OKR-1"]
+after = [{ epic = 1, needs = "the joined, saved table" }]
+
+[[epic]]
+id = 3
+slug = "epic-scene-play"
+title = "The DM narrates a scene and voices its NPCs"
+description = "A group types actions and receives a narrated reply, with each NPC speaking in its own voice."
+covers = ["CAP-15"]
+okrs = ["OKR-1"]
+after = [{ epic = 2, needs = "typed actions and the shared area" }]
+
+[[epic]]
+id = 4
+slug = "epic-campaign-memory"
+title = "NPCs remember the table, keep secrets and recall at the right moment"
+description = "NPCs recall earlier events in character, and each player sees their own character's trust."
+covers = ["CAP-1"]
+okrs = ["OKR-1"]
+after = [{ epic = 3, needs = "scene play to remember events from" }]
+
+[[epic]]
+id = 5
+slug = "epic-rules-lookup"
+title = "Rulings come from the SRD 5.2 text"
+description = "The DM answers a rules question and resolves an action using SRD 5.2 text, with attribution shown."
+covers = ["CAP-3"]
+okrs = ["OKR-1"]
+after = [{ epic = 3, needs = "scenes in which rules are applied" }]
+
+[[epic]]
+id = 6
+slug = "epic-canon-integrity"
+title = "A false claim or an injection attempt is rejected"
+description = "A false claim about the past and an attempt to instruct the DM are both rejected in a trickster-player test session."
+covers = ["CAP-4"]
+okrs = ["OKR-1"]
+after = [{ epic = 4, needs = "the event log and memory" }]
+
+[[epic]]
+id = 7
+slug = "epic-recap-sessions"
+title = "Each session opens with a recap and closes with a cliffhanger"
+description = "A session opens with a recap of earlier play and ends with a saved cliffhanger for next time."
+covers = ["CAP-5"]
+okrs = ["OKR-1"]
+after = [{ epic = 4, needs = "stored campaign memory to recap" }]
+
+[[epic]]
+id = 8
+slug = "epic-spotlight-fairness"
+title = "Quiet players get moments that fit their characters"
+description = "The DM shapes scenes so quiet players get moments, within each player's chosen dial."
+covers = ["CAP-7"]
+okrs = ["OKR-1"]
+after = [{ epic = 4, needs = "per-player history of meaningful moments" }]
+
+[[epic]]
+id = 9
+slug = "epic-hidden-stakes"
+title = "Yes-and has a cost"
+description = "Player actions meet consequences drawn from a fixed danger budget."
+covers = ["CAP-8"]
+okrs = ["OKR-1"]
+after = [{ epic = 3, needs = "scene play for the DM to adjudicate" }, { epic = 5, needs = "rules to adjudicate against" }]
+
+[[epic]]
+id = 10
+slug = "epic-quick-onboarding"
+title = "New players have a character in three questions"
+description = "A new player creates a playable character by answering three questions."
+covers = ["CAP-9"]
+okrs = ["OKR-1"]
+after = [{ epic = 1, needs = "a table to onboard players into" }]
+
+[[epic]]
+id = 11
+slug = "epic-see-and-delete"
+title = "Players see and delete what was recorded about them"
+description = "A player sees what was recorded about them and deletes an entry."
+covers = ["CAP-10"]
+okrs = ["OKR-1"]
+after = [{ epic = 4, needs = "recorded memory to show and delete" }]
+
+[[epic]]
+id = 12
+slug = "epic-copilot-mode"
+title = "A human DM runs the table with the app as co-pilot"
+description = "A human DM receives private suggestions from the app mid-scene and keeps control of the story."
+covers = ["CAP-11"]
+okrs = ["OKR-1"]
+after = [{ epic = 4, needs = "shared campaign memory" }]
+
+[[epic]]
+id = 13
+slug = "epic-parchment-export"
+title = "A printable keepsake after each session"
+description = "A group exports a session keepsake they can print."
+covers = ["CAP-12"]
+okrs = ["OKR-1"]
+after = [{ epic = 7, needs = "session recaps to export" }]
+
+[[epic]]
+id = 14
+slug = "epic-rules-dial"
+title = "A campaign sets how strict the DM is"
+description = "A campaign sets the DM's strictness and the DM follows it."
+covers = ["CAP-13"]
+okrs = ["OKR-1"]
+after = [{ epic = 5, needs = "rules lookup to dial" }]
+
+[[epic]]
+id = 15
+slug = "epic-dm-voice"
+title = "Each campaign has its own DM voice and personality"
+description = "A campaign picks a DM voice and the narration follows it."
+covers = ["CAP-14"]
+okrs = ["OKR-1"]
+after = [{ epic = 3, needs = "DM narration to style" }]
