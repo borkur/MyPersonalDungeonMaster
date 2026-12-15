@@ -1,0 +1,132 @@
+"""DM service HTTP entry point."""
+
+import json
+import logging
+import sys
+from datetime import datetime, timezone
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, field_validator
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from dm.config import Settings
+from dm.tables import (
+    AuthError,
+    StorageError,
+    SupabaseTableStore,
+    SupabaseTokenVerifier,
+    TableStore,
+    TokenVerifier,
+    build_join_link,
+)
+
+
+class JsonFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        entry = {
+            "time": datetime.now(timezone.utc).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+        }
+        extra = getattr(record, "fields", None)
+        if extra:
+            entry.update(extra)
+        return json.dumps(entry)
+
+
+def configure_logging() -> logging.Logger:
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(JsonFormatter())
+    log = logging.getLogger("dm")
+    log.handlers = [handler]
+    log.setLevel(logging.INFO)
+    log.propagate = False
+    return log
+
+
+log = configure_logging()
+
+
+def error_response(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=status, content={"error": {"code": code, "message": message}}
+    )
+
+
+class CreateTableRequest(BaseModel):
+    name: str
+
+    @field_validator("name")
+    @classmethod
+    def _non_empty(cls, v: str) -> str:
+        v = v.strip()
+        if not v or len(v) > 100:
+            raise ValueError("name must be 1 to 100 characters")
+        return v
+
+
+def create_app(
+    store: TableStore | None = None,
+    verifier: TokenVerifier | None = None,
+    public_base_url: str | None = None,
+) -> FastAPI:
+    if store is None or verifier is None or public_base_url is None:
+        settings = Settings.from_env()
+        store = store or SupabaseTableStore(
+            settings.supabase_url, settings.supabase_service_role_key
+        )
+        verifier = verifier or SupabaseTokenVerifier(
+            settings.supabase_url, settings.supabase_anon_key
+        )
+        public_base_url = public_base_url or settings.public_base_url
+
+    app = FastAPI(title="DM service")
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation(_: Request, exc: RequestValidationError):
+        return error_response(422, "invalid_request", "The request body is not valid.")
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http(_: Request, exc: StarletteHTTPException):
+        return error_response(exc.status_code, "http_error", "The request failed.")
+
+    @app.exception_handler(Exception)
+    async def _unhandled(_: Request, exc: Exception):
+        log.error("unhandled_error", extra={"fields": {"error": type(exc).__name__}})
+        return error_response(500, "internal_error", "Something went wrong.")
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    @app.post("/tables", status_code=201)
+    def create_table(body: CreateTableRequest, request: Request):
+        header = request.headers.get("authorization", "")
+        scheme, _, token = header.partition(" ")
+        if scheme.lower() != "bearer" or not token.strip():
+            return error_response(401, "unauthorized", "A bearer access token is required.")
+        try:
+            user_id = verifier.verify(token.strip())
+            created = store.create_table(body.name, user_id)
+        except AuthError:
+            return error_response(401, "unauthorized", "The access token is not valid.")
+        except StorageError as exc:
+            log.error("storage_failure", extra={"fields": {"error": str(exc)}})
+            return error_response(503, "storage_unavailable", "Storage is unavailable. Try again later.")
+        log.info("table_created", extra={"fields": {"table_id": str(created.table_id)}})
+        return {
+            "table_id": str(created.table_id),
+            "member_id": str(created.member_id),
+            "name": body.name,
+            "created_at": created.created_at,
+            "join_link": build_join_link(public_base_url, created.table_id),
+        }
+
+    return app
+
+
+def app_factory() -> FastAPI:
+    return create_app()

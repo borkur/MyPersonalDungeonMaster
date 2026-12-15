@@ -1,0 +1,32 @@
+"""Settings read only from environment variables (AD-12)."""
+
+import os
+from dataclasses import dataclass
+
+
+class ConfigError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class Settings:
+    supabase_url: str
+    supabase_service_role_key: str
+    supabase_anon_key: str
+    public_base_url: str
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        names = {
+            "supabase_url": "SUPABASE_URL",
+            "supabase_service_role_key": "SUPABASE_SERVICE_ROLE_KEY",
+            "supabase_anon_key": "SUPABASE_ANON_KEY",
+            "public_base_url": "PUBLIC_BASE_URL",
+        }
+        values = {k: os.environ.get(v, "").strip() for k, v in names.items()}
+        missing = [names[k] for k, v in values.items() if not v]
+        if missing:
+            raise ConfigError("missing environment variables: " + ", ".join(missing))
+        values["public_base_url"] = values["public_base_url"].rstrip("/")
+        values["supabase_url"] = values["supabase_url"].rstrip("/")
+        return cls(**values)

@@ -3,7 +3,7 @@
 
 ## MyPersonalDungeonMaster
 
-A Dungeon Master for the rest of us. Pre-code: stack, commands and tests are not decided yet. Planning output goes in `_bmad-output/`.
+A Dungeon Master for the rest of us. Stack: a Python DM service (`services/dm/`) on Supabase; the web app comes later. Planning output goes in `_bmad-output/`.
 
 ## Where things are
 
@@ -11,6 +11,11 @@ A Dungeon Master for the rest of us. Pre-code: stack, commands and tests are not
 
 ## Running and verifying
 
-- TODO: no stack decided, so no build, test or run commands exist. Do not guess them. Add them on the first refresh after code lands.
+- DM service: Python 3.14, FastAPI, managed with `uv`, in `services/dm/`. Database: Supabase migrations in `supabase/`.
+- Start local Supabase: `supabase start && supabase db reset` (needs Docker running).
+- Test: `cd services/dm && uv run pytest`. Integration tests skip unless `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are set; take them from `supabase status -o env` (`API_URL`, `ANON_KEY`, `SERVICE_ROLE_KEY`).
+- Run locally: copy `services/dm/.env.example` to `.env`, fill it in, then `cd services/dm && uv run --env-file .env uvicorn dm.main:app_factory --factory --app-dir src`.
+- Image: `docker build -t dm services/dm`, configured only by the environment variables in `.env.example`.
+- The web app (`apps/web/`) does not exist yet.
 
 <!-- /bmad:context -->

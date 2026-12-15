@@ -1,0 +1,83 @@
+"""Table creation: the table and its first member are stored in one transaction."""
+
+from dataclasses import dataclass
+from typing import Protocol
+from uuid import UUID
+
+
+class StorageError(Exception):
+    """The database could not be reached or refused the write."""
+
+
+class AuthError(Exception):
+    """The access token is missing, invalid or expired."""
+
+
+@dataclass(frozen=True)
+class CreatedTable:
+    table_id: UUID
+    member_id: UUID
+    created_at: str
+
+
+class TableStore(Protocol):
+    def create_table(self, name: str, user_id: str) -> CreatedTable: ...
+
+
+class TokenVerifier(Protocol):
+    def verify(self, token: str) -> str:
+        """Return the token's `sub` (user id) or raise AuthError."""
+
+
+def build_join_link(public_base_url: str, table_id: UUID) -> str:
+    return f"{public_base_url.rstrip('/')}/join/{table_id}"
+
+
+class SupabaseTableStore:
+    """Calls the create_game_table database function with the service role (AD-1)."""
+
+    def __init__(self, url: str, service_role_key: str):
+        from supabase import create_client
+
+        self._client = create_client(url, service_role_key)
+
+    def create_table(self, name: str, user_id: str) -> CreatedTable:
+        try:
+            res = self._client.rpc(
+                "create_game_table", {"p_name": name, "p_user_id": user_id}
+            ).execute()
+            row = res.data[0] if isinstance(res.data, list) else res.data
+            return CreatedTable(
+                UUID(row["game_table_id"]), UUID(row["member_id"]), row["created_at"]
+            )
+        except Exception as exc:  # any failure leaves no partial row (single function)
+            raise StorageError(type(exc).__name__) from None
+
+
+class SupabaseTokenVerifier:
+    """Verifies a Supabase access token by asking Supabase Auth who it belongs to."""
+
+    def __init__(self, url: str, anon_key: str, timeout: float = 5.0):
+        self._endpoint = f"{url.rstrip('/')}/auth/v1/user"
+        self._anon_key = anon_key
+        self._timeout = timeout
+
+    def verify(self, token: str) -> str:
+        import httpx
+
+        try:
+            res = httpx.get(
+                self._endpoint,
+                headers={"Authorization": f"Bearer {token}", "apikey": self._anon_key},
+                timeout=self._timeout,
+            )
+        except httpx.HTTPError:
+            raise StorageError("auth_unreachable") from None
+        if res.status_code in (401, 403):
+            raise AuthError()
+        if res.status_code != 200:
+            raise StorageError("auth_unavailable")
+        sub = res.json().get("id")
+        if not sub:
+            raise AuthError()
+        return sub
