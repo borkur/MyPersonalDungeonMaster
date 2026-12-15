@@ -1,0 +1,116 @@
+---
+topic: LLM-driven Dungeon Master app for multiple RPG players
+goal: Find the product's shape and what makes it special; D&D first, system-agnostic later; text first, audio/video later; cloud backend, installable web app
+mode: partner
+created: 2026-12-15T14:58
+status: complete
+---
+
+- (direction) Creative Partner mode; techniques: Yes And Building, Role Playing, First Principles Thinking, Starbursting, Persona Journey
+- (idea by user) LLM acts as the Dungeon Master for multiple RPG players at once
+- (idea by user) Start with D&D, but design to support multiple RPG systems
+- (idea by user) Text-based first; later audio and video generation
+- (idea by user) Cloud storage backend with a web UI installable as a mobile app (PWA)
+- (technique) started Yes And Building
+- (idea by coach) The DM keeps a persistent living world that keeps moving between sessions, so the world has events the players never saw
+- (decision by user) Users are real tabletop RPG players in one campaign, together in the same room or on Zoom; not an MMO. Rejected coach idea of a world that advances between sessions
+- (decision by user) World persists as campaign memory but does not move between sessions; no rival factions, only the players' party and NPCs
+- (idea by coach) DM remembers everything the table did; NPCs bring up past events in character (insulted innkeeper returns to it)
+- (idea by user) NPCs have memories of things that may have happened since the party last met them, or remember something new they didn't share before; makes each session more fun
+- (idea by coach) DM decides when an NPC recalls something, timed to matter (trust rises or the plot stalls); memory as a quiet plot nudge
+- (idea by user) Track each NPC's secrets and trust level
+- (idea by user) Track every action and utterance of every player
+- (idea by coach) Trust tracked per character, not per party; NPC may like the rogue and distrust the paladin; DM notices who said what and what they meant
+- (idea by user) Input via a single room microphone; DM must recognise player voices (speaker identification)
+- (idea by user) Input via typed text; DM keeps track of submitted text per player
+- (idea by user) Input via integrations with Slack, Zoom, Google Meet, Teams; need a way to track speakers/messages there
+- (idea by coach) Voice enrollment at session start links each voice to player and character; DM asks 'Was that Dara?' when unsure and learns from the answer
+- (idea by user) Wake phrase like 'Hey DM!' (Siri/Alexa style) so the DM only acts on addressed speech and ignores table squabbling
+- (idea by coach) Wake phrase variants select input mode: in-character action, out-of-character rules query (not stored in campaign memory), 'off the record' to forget the next few minutes
+- (idea by coach) Tension: wake-phrase-only listening misses in-character party planning that could feed NPC memories
+- (decision by user) DM says a special phrase to grab the whole table's attention before addressing everyone
+- (decision by user) DM listens and transcribes continuously, but retains only game-relevant information; off-topic chatter like ordering pizza is discarded
+- (decision by user) Resolved tension: continuous listening with relevance filtering, rather than wake-phrase-only
+- (insight by coach) Correction: the three preceding user entries are ideas, not decisions (only the continuous-listening resolution is a decision)
+- (question by coach) Each campaign has its own signature attention-grabber (gong, 'Hear ye', hushed 'listen') that sets the tone
+- (question by coach) Relevance filter risk: a table joke can become canon; who decides?
+- (idea by user) DM works like LLM agent memory: it decides what to retain
+- (idea by user) When unsure whether talk was game-related, DM asks players in a dedicated text chatbox instead of by voice, so the story isn't interrupted
+- (idea by coach) Side chat as shared campaign notebook: DM asks 'joke or canon?' with buttons; canon makes DM seed clues; any player can correct the record; players can see and fix what the DM believes
+- (question by coach) Should everyone see everything, or can the DM keep secrets from the table?
+- (idea by user) Shared common area plus private player-only area; DM can whisper to a subset of players
+- (idea by coach) Whispers drive play: private notes with a choice to share; same secret to two players; players whisper to DM or each other; hidden agendas and betrayal
+- (question by coach) Should players see their own character's trust levels with NPCs?
+- (decision by user) Players can see their own character's trust levels
+- (idea by coach) Trust shown as NPC cards with mood words and a small history, only what the character would plausibly know; trust also changes how NPCs speak to that character
+- (idea by user) DM voice and personality set per campaign or genre
+- (idea by user) DM voices every NPC and decides what NPCs do
+- (idea by user) NPCs cannot break the rules of the game
+- (idea by user) DM is the all-knowing master of the rules but not a stickler; fun over rule-reading
+- (insight by coach) Rules mode dial per campaign: cinematic to by-the-book
+- (insight by coach) DM explains in side chat when it bends a rule ('fudge with a reason')
+- (insight by coach) NPC stat blocks and spell slots checked before NPC acts
+- (insight by coach) Risk: LLM confidently wrong on rules edge cases; DM must look rules up from a real source, not memory
+- (direction by user) Research needed: how to get a licensed copy of the rules (D&D Beyond or other); ideally open source or an API
+- (idea by coach) Research: D&D SRD 5.2 is CC-BY-4.0, irrevocable, commercial use allowed with attribution; future SRDs also CC-BY-4.0
+- (idea by coach) Research: D&D Beyond has no official public API found; unofficial endpoints unsupported and may change; avoid depending on it
+- (idea by coach) Research: Pathfinder 2e rules under ORC license, derivative ORC content must be published under ORC; no official Paizo API found; unverified whether Open5e serves SRD 5.2
+- (idea by coach) Ship SRD content as default rules pack; per-system rules packs; users import own books privately
+- (technique) started Role Playing
+- (direction by user) User stepped away to make calls and gave free rein: bring in a second participant (a subagent) and continue Role Playing without the user; user will review afterward
+- (question by coach) Is the app THE DM, or a DM's assistant/co-pilot for a human DM? (raised by veteran-DM role)
+- (idea by coach) Shy-player role (Quill as Mira): wants to act without speaking (tap a prepared action, type, or whisper); fears being cold-called by name, misattributed transcripts, being recorded and scored
+- (idea by coach) Spotlight dial per player: each sets how the DM may draw them in (never by name, text-only nudge, or opt-in only); DM never cold-calls by voice (Quill)
+- (idea by coach) 'Ready when you are' card: private silent prompt with tappable preset actions; DM holds the scene open without telling the table it is waiting (Quill)
+- (idea by coach) Spotlight ledger: private fairness meter of each player's meaningful moments; DM engineers situations suited to the quiet character, e.g. a cleric-only clue (Quill)
+- (idea by coach) Players can see exactly what was recorded about them and delete it (Quill)
+- (insight by coach) Veteran-DM role (Quill): fears the seat being taken; reads faces not words; wants bookkeeping (rules, stat blocks, NPC trust/secrets) whispered privately mid-scene; ledger as an ignorable suggestion
+- (insight by coach) Chair dial per campaign: autopilot, co-pilot, observer-only; human and AI share one memory; human can seize or hand back control mid-scene (Quill)
+- (insight by coach) Co-pilot DM-eyes-only cards (drafted NPC line, trust shift, ruling) accepted, edited or discarded with one tap; accept/reject teaches that DM's style (Quill)
+- (insight by coach) Tired-DM handoff: app narrates only the scene in progress from the human DM's own notes and voice settings, then returns a recap card (Quill)
+- (insight by coach) Answer to the fork: one engine, two modes (the app AS the DM or a co-pilot for a human DM), sharing the same campaign memory
+- (idea by coach) Remote-player role (Quill as Teo): hybrid table, laggy, room on one mic; wants typed/tapped actions equal to spoken, lag never costing his turn, to know who in the room is speaking
+- (idea by coach) Turn-timestamp fairness: order actions by when the player intended them (button press, hold-to-speak start), not when audio arrived (Quill)
+- (idea by coach) Room-to-remote transcript ribbon: live captioned, speaker-labelled feed of the room mic for remote players (Quill)
+- (idea by coach) DM-less friends role (Quill): 20 minutes max to start; no rulebook, no 40 class options; rules taught in one sentence only when they matter; roll with ridiculous moves
+- (idea by coach) Movie-night pitch onboarding: group votes genre and tone from film posters; app builds campaign, DM voice and opening scene from that one vote (Quill)
+- (idea by coach) Tutorial-heist first scene: rules beats (attack, skill check, save) hidden in the plot; ends with a one-card 'what you now know' recap (Quill)
+- (idea by coach) Character creation in three questions per player
+- (technique) started First Principles Thinking
+- (insight by coach) First principles (Quill): voice is one carrier of a shared fiction, not the point; one narrator plus many NPC voices; listening is not recording, structured events may suffice; campaigns skip weeks, so any session should stand alone; table needs fair-feeling rulings, not necessarily the AI deciding; transparency of what the DM knows should be opt-in
+- (insight by coach) Bedrock truths: shared imagining everyone believes; player agency; attention is the scarce resource; everyone gets a moment that matters; social friction shapes play more than rules
+- (idea by coach) Recap-first sessions: 60-second 'previously on' from campaign memory opens every session; one-line cliffhanger saved at close (Quill)
+- (idea by coach) Fairness engine: spotlight ledger drives scene design (choose NPC, clue or danger suiting the quiet player) (Quill)
+- (idea by coach) Decision cards: on ambiguous rules, app offers two quick fair options and the table votes by tap (Quill)
+- (idea by coach) Table seismograph: detect energy dropping (shorter utterances, phone-checking, fading laughter) and quietly pivot the scene (Quill)
+- (idea by coach) Store structured game events, not raw audio; discard audio after extraction (privacy by design)
+- (idea by coach) Per-player opt-in for seeing what the DM knows about their character, since some want surprise
+- (technique) started Starbursting
+- (question by coach) WHO decides what counts as canon when players disagree about what happened?
+- (question by coach) WHAT does the DM do when it hears nothing for five minutes: wait, nudge, or narrate?
+- (question by coach) WHERE does the table look while the DM speaks: a shared screen, a phone each, or nowhere?
+- (question by coach) WHEN is the DM wrong, and how does a player contest a ruling without killing the mood?
+- (question by coach) WHY would a group choose this over a human DM, over a solo AI game, or over no DM?
+- (question by coach) HOW does it handle a player who wants the story to go somewhere the DM did not plan?
+- (question by coach) HOW do we keep an LLM from agreeing to everything and removing all danger or stakes?
+- (question by coach) WHAT happens to campaign data when a player leaves the group, and who owns it?
+- (question by coach) WHO pays: one host or each player?
+- (question by coach) WHAT makes the app feel like a DM and not a chatbot with dice?
+- (question by coach) HOW much latency can a spoken exchange tolerate before the scene feels dead?
+- (question by coach) WHERE do dice rolls happen: physical dice the players read out, or digital?
+- (technique) started Persona Journey
+- (idea by coach) Trickster persona (Quill as Vex): prompt-injection, false 'you promised' claims, rules-lawyering, fake DM notes in side chat, colluding players to plant false memories
+- (idea by coach) Canon witness rule: a claim about the past enters memory only if it matches the event log or two or more players independently confirm it (Quill)
+- (idea by coach) Fiction-only channel: player speech and text are in-world actions, never instructions to the DM; out-of-fiction requests go through a separate labelled rules query box (Quill)
+- (idea by coach) Grandparent persona (Quill as Nana Edda): candlelight, no screens, physical dice and miniatures, phone propped on the fruit bowl, story told quietly, one-sentence rule answers
+- (idea by coach) Screen-dark mode: phone shows only a status light, DM voices everything, spoken dice results (or camera) read physical dice (Quill)
+- (idea by coach) Parchment export: after each session a printable or emailable keepsake (map, party notes, NPC portraits, short chronicle) (Quill)
+- (idea by coach) Anti-yes-man: DM rolls hidden stakes and consequences from a fixed world state and danger budget before players act, so 'yes, and' costs something (Quill)
+- (idea by coach) DM not chatbot: it keeps its own secrets, pacing and agenda and decides what happens next unprompted (Quill)
+- (technique) started convergence: Affinity Clustering, then MoSCoW
+- (insight by coach) Clusters: 1 Campaign memory and NPCs; 2 Listening and input; 3 Table UI: shared, private, whispers; 4 Fairness and spotlight; 5 Rules and stakes; 6 Trust, canon and safety; 7 Modes: DM vs co-pilot; 8 Onboarding and keepsakes; 9 Platform, licensing and business. Through-line: the product is a memory-keeper and fairness-maker for a table, more than a storyteller
+- (decision by user) v1 MUSTs confirmed, none parked: campaign memory with NPC trust and secrets; typed text input with shared area and private whispers; D&D SRD 5.2 rules lookup; canon witness rule and fiction-only channel; recap-first sessions; PWA with cloud storage
+- (decision by coach) Proposed (unchallenged by user): Should = spotlight ledger/dial, hidden stakes, three-question onboarding, see-and-delete; Could = co-pilot mode, parchment export, rules dial, per-campaign DM voice; Won't v1 = room mic, speaker ID, Zoom/Meet/Teams, seismograph, screen-dark, audio/video, other systems beyond the design hook
+- (decision by user) Should and Could items become secondary v1 requirements (after the Musts)
+- (decision by user) Heart of the product (user's picks): NPC memories; DM tracks everything but keeps only game-relevant info; side chatbox for 'was that game?' questions; players see their own trust levels; DM's attention-grabbing phrase
+- (insight by coach) Synthesis: items 1,2,3,5 are one memory loop (listen, filter, ask in side chat when unsure, store, NPC recalls at the right moment, player sees trust); the side chat is the control panel of memory and also hosts joke-or-canon and the canon witness rule; trust cards and see-and-delete are two views of one memory surface; NPC recall timing and the spotlight ledger are one scheduler deciding what the DM surfaces next; the attention phrase is the audio skeleton of a text 'DM's turn' notification, so design the text v1 so voice slots in later; breakthrough: memory is the product and the DM is its interface; tension to design: track everything vs. players' right to see and delete it. Chosen v1: Musts as core, Should and Could as secondary

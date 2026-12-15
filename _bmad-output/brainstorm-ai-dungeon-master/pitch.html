@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyPersonalDungeonMaster: one-page pitch</title>
+<style>
+  :root {
+    --ink: #2b2118;
+    --muted: #6b5a49;
+    --parchment: #fbf4e4;
+    --paper: #fffdf7;
+    --accent: #8c2f1b;
+    --gold: #b5832a;
+    --line: #e2d3b3;
+  }
+  * { box-sizing: border-box; }
+  html { background: #d9cfba; }
+  body {
+    margin: 0;
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", Palatino, serif;
+    color: var(--ink);
+    line-height: 1.38;
+    font-size: 10.5pt;
+  }
+  .page {
+    width: 210mm;
+    min-height: 297mm;
+    margin: 12px auto;
+    padding: 13mm 14mm 11mm;
+    background: var(--paper);
+    box-shadow: 0 6px 30px rgba(0,0,0,.25);
+    border-top: 6px solid var(--accent);
+  }
+  .kicker {
+    font-variant: small-caps; letter-spacing: .14em; color: var(--gold);
+    font-size: 9.5pt; margin: 0 0 2mm; font-weight: bold;
+  }
+  h1 {
+    font-size: 25pt; line-height: 1.08; margin: 0 0 2mm; color: var(--accent);
+    letter-spacing: -.01em;
+  }
+  .promise { font-size: 12pt; font-style: italic; color: var(--muted); margin: 0 0 4mm; }
+  h2 {
+    font-size: 9pt; font-variant: small-caps; letter-spacing: .14em; text-transform: lowercase;
+    color: var(--accent); margin: 0 0 1.5mm; border-bottom: 1px solid var(--line); padding-bottom: 1mm;
+  }
+  p { margin: 0 0 2mm; }
+  section { margin-bottom: 3.6mm; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+  ul { margin: 0; padding-left: 4.5mm; }
+  li { margin-bottom: 1mm; }
+  .solution {
+    background: var(--parchment); border-left: 4px solid var(--gold);
+    padding: 2.5mm 4mm; margin-bottom: 3.6mm;
+  }
+  .solution h2 { border: 0; margin-bottom: 1mm; padding: 0; }
+  .solution p { margin: 0; }
+  .diff { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm 5mm; margin-bottom: 3.6mm; }
+  .card {
+    border: 1px solid var(--line); border-radius: 3px; padding: 2mm 3mm; background: #fff;
+    font-size: 9.6pt; line-height: 1.33;
+  }
+  .card b { color: var(--accent); display: block; font-size: 10pt; margin-bottom: .5mm; }
+  .card.wide { grid-column: 1 / -1; }
+  .strip { border: 1px solid var(--line); background: var(--parchment); padding: 2.5mm 3.5mm; font-size: 9.6pt; line-height: 1.35; }
+  .strip div { margin-bottom: 1mm; }
+  .strip div:last-child { margin-bottom: 0; }
+  .tag {
+    display: inline-block; min-width: 19mm; font-variant: small-caps; letter-spacing: .08em;
+    font-weight: bold; color: var(--accent);
+  }
+  .tag.later { color: var(--muted); }
+  .closing {
+    text-align: center; font-size: 12pt; font-style: italic; color: var(--accent);
+    border-top: 2px solid var(--gold); padding-top: 3mm; margin: 4mm 0 0;
+  }
+  .small { font-size: 9.6pt; }
+
+  @page { size: A4; margin: 0; }
+  @media print {
+    html { background: none; }
+    body { font-size: 10pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .page {
+      width: 210mm; height: 297mm; min-height: 0; margin: 0; box-shadow: none;
+      padding: 11mm 13mm 9mm; overflow: hidden; page-break-after: avoid; break-inside: avoid;
+    }
+    h1 { font-size: 23pt; }
+    .promise { font-size: 11.5pt; margin-bottom: 3mm; }
+    section, .solution { margin-bottom: 3mm; }
+    .card, .strip, .small { font-size: 9.3pt; }
+  }
+  @media (max-width: 800px) {
+    .page { width: auto; min-height: 0; margin: 0; padding: 8mm 6mm; }
+    .two, .diff { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <p class="kicker">MyPersonalDungeonMaster &middot; a Dungeon Master for the rest of us</p>
+  <h1>The Dungeon Master who never forgets your table.</h1>
+  <p class="promise">An LLM Dungeon Master for real tabletop groups, in one room or on Zoom, that remembers what you did and brings it back when it matters.</p>
+
+  <div class="two">
+    <section>
+      <h2>The problem</h2>
+      <ul>
+        <li><b>Groups without a DM.</b> Friends who want to play but have nobody to run the game.</li>
+        <li><b>Tired DMs.</b> The person behind the screen carries the rules, the stat blocks and every NPC's secrets.</li>
+        <li><b>Quiet and remote players get lost.</b> The loudest voice wins the scene; the laggy Zoom seat waits for a turn that never comes.</li>
+      </ul>
+    </section>
+    <section>
+      <h2>Who it is for</h2>
+      <ul>
+        <li>Real tabletop RPG groups playing one campaign together, in the same room or on Zoom. Not an MMO.</li>
+        <li>DM-less friends who want to be playing in minutes, not reading a rulebook.</li>
+        <li>Human DMs who want a co-pilot for the bookkeeping, or a stand-in on a tired night.</li>
+        <li>Shy and remote players who want an equal seat.</li>
+      </ul>
+    </section>
+  </div>
+
+  <div class="solution">
+    <h2>The solution</h2>
+    <p><b>Memory is the product, and the DM is its interface.</b> MyPersonalDungeonMaster keeps a living campaign memory of what the table said and did, who the NPCs are, what they know and how much they trust each character. The Dungeon Master voices the world, runs the rules and uses that memory to decide what happens next. It is a memory-keeper and a fairness-maker for a table first, and a storyteller second. Text comes first, as an installable web app on a cloud backend, with voice slotting in later.</p>
+  </div>
+
+  <section>
+    <h2>What makes it different</h2>
+    <div class="diff">
+      <div class="card"><b>NPCs that remember</b>The innkeeper you insulted brings it up, in character, at the moment it matters. Trust is tracked per character, not per party, and players can see their own character's trust levels.</div>
+      <div class="card"><b>Listens to everything, keeps only the game</b>Pizza orders and table jokes are dropped. When the DM is unsure whether something was game talk, it asks in a side chat, so the story is never interrupted.</div>
+      <div class="card"><b>A shared table and private whispers</b>A common area for the whole party, plus a private space where the DM can whisper to one player or a few. Secrets, hidden agendas and the occasional betrayal become possible.</div>
+      <div class="card"><b>Fairness for quiet and remote players</b>Typed and tapped actions count as much as spoken ones. A private spotlight ledger lets the DM build scenes that suit the quiet character, and players can see and delete what is recorded about them.</div>
+      <div class="card wide"><b>Hardened against tricksters</b>A canon witness rule: a claim about the past enters memory only if it matches the event log or two or more players independently confirm it. A fiction-only channel: player speech and text are in-world actions, never instructions to the DM, and out-of-fiction requests go through a separate, labelled rules query box.</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Version one</h2>
+    <div class="strip">
+      <div><span class="tag">Core</span>Campaign memory with NPC trust and secrets &middot; typed input with a shared area and private whispers &middot; D&amp;D SRD 5.2 rules lookup &middot; canon witness rule and fiction-only channel &middot; recap-first sessions &middot; installable web app (PWA) with cloud storage</div>
+      <div><span class="tag">Secondary</span>Spotlight ledger and dial &middot; hidden stakes &middot; three-question onboarding &middot; see-and-delete &middot; co-pilot mode &middot; parchment export &middot; rules dial &middot; per-campaign DM voice</div>
+      <div><span class="tag later">Later</span>Voice (room microphone and speaker identification) &middot; Zoom, Meet and Teams integrations &middot; other systems as rules packs &middot; audio and video</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>An open-rules foundation</h2>
+    <p class="small">D&amp;D comes first, on the open SRD 5.2, which is released under CC-BY-4.0: irrevocable, and open to commercial use with attribution. The DM looks rules up from a real source rather than trusting its memory, so rulings are not confidently wrong. The SRD ships as the default rules pack. Other systems arrive later as rules packs of their own, and players can import their own books privately. We do not depend on D&amp;D Beyond.</p>
+  </section>
+
+  <p class="closing">Bring the dice and the snacks. The Dungeon Master will remember the rest.</p>
+</div>
+</body>
+</html>

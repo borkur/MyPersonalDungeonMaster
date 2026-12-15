@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Memory-Keeper's Chronicle: a brainstorm for an AI Dungeon Master</title>
+<style>
+:root{
+  --ink:#f2e6cc; --dim:#cdbd9b; --bg:#17110d; --bg2:#21180f; --card:#2b2015; --line:#6b5434;
+  --gold:#f0b940; --user:#f0b940; --coach:#6fd3c4; --quill:#c9a6ff; --red:#ff8a78; --green:#9fdc8a;
+  --serif:Georgia,"Palatino Linotype",Palatino,"Book Antiqua",serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(ellipse at 50% -10%,#3a2712 0,#17110d 60%) fixed;color:var(--ink);font:17px/1.55 var(--serif)}
+a{color:var(--gold)}
+h1,h2,h3,h4{font-weight:normal;line-height:1.2;margin:0}
+h2{font-size:clamp(1.7rem,4vw,2.5rem);color:var(--gold);letter-spacing:.02em}
+h3{font-size:1.25rem;color:var(--ink)}
+p{margin:.5em 0}
+.wrap{max-width:1050px;margin:0 auto;padding:0 18px}
+section{padding:64px 0 24px;position:relative}
+.kick{font-variant:small-caps;letter-spacing:.2em;color:var(--dim);font-size:.95rem}
+.lede{color:var(--dim);max-width:62ch}
+.rule{height:14px;margin:28px auto;max-width:360px;background:radial-gradient(circle,var(--gold) 3px,transparent 4px) center/14px 14px no-repeat,linear-gradient(90deg,transparent,var(--line) 30%,var(--line) 70%,transparent) center/100% 1px no-repeat}
+.skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:#000;padding:6px;z-index:99}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+
+/* authorship */
+.by{display:inline-block;font:700 .7rem/1 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:3px 7px;border-radius:99px;border:1px solid;vertical-align:middle;margin-right:6px}
+.by.user{color:var(--user);border-color:var(--user)}
+.by.coach{color:var(--coach);border-color:var(--coach)}
+.by.quill{color:var(--quill);border-color:var(--quill)}
+.by.user::before{content:"\25C6 "}.by.coach::before{content:"\25CF "}.by.quill::before{content:"\2726 "}
+.it{transition:opacity .3s,filter .3s}
+body[data-f=user] .it:not([data-by=user]),body[data-f=coach] .it:not([data-by=coach]),body[data-f=quill] .it:not([data-by=quill]){opacity:.18;filter:grayscale(1)}
+.flash{animation:flash 2.4s}
+@keyframes flash{0%,40%{box-shadow:0 0 0 4px var(--gold),0 0 40px var(--gold)}100%{box-shadow:none}}
+
+/* hero */
+header.hero{text-align:center;padding:70px 18px 30px;position:relative;overflow:hidden}
+.candle{width:34px;height:110px;margin:0 auto 10px;position:relative}
+.candle .wax{position:absolute;bottom:0;left:4px;width:26px;height:70px;background:linear-gradient(90deg,#d9c9a3,#f4ead2 50%,#cdbb92);border-radius:4px 4px 2px 2px}
+.candle .flame{position:absolute;bottom:68px;left:8px;width:18px;height:36px;background:radial-gradient(ellipse at 50% 70%,#fff6c8,#ffc94a 45%,#ff8a1e 75%,transparent 76%);border-radius:50% 50% 50% 50%/65% 65% 35% 35%;transform-origin:50% 100%;animation:flick 1.6s infinite ease-in-out;filter:drop-shadow(0 0 18px #ffae3a)}
+@keyframes flick{0%,100%{transform:scale(1,1) rotate(-2deg)}30%{transform:scale(.92,1.08) rotate(3deg)}60%{transform:scale(1.05,.95) rotate(-3deg)}}
+h1{font-size:clamp(2.2rem,7vw,4.4rem);color:var(--ink);text-shadow:0 0 30px rgba(240,185,64,.35);letter-spacing:.02em}
+h1 em{color:var(--gold)}
+.sub{max-width:60ch;margin:14px auto;color:var(--dim);font-size:1.1rem}
+.scroll{max-width:760px;margin:28px auto 0;text-align:left;background:linear-gradient(#e9d9b3,#dcc892);color:#2a1b0b;border-radius:6px;padding:22px 28px;box-shadow:0 10px 40px #000a,inset 0 0 40px #8a6a2b66;position:relative}
+.scroll::before,.scroll::after{content:"";position:absolute;left:-8px;right:-8px;height:16px;background:linear-gradient(#b99654,#8a6a2b);border-radius:8px;box-shadow:0 3px 6px #0008}
+.scroll::before{top:-9px}.scroll::after{bottom:-9px}
+.scroll h3{color:#5b3a0c;font-variant:small-caps;letter-spacing:.1em;font-size:1rem}
+.scroll dl{margin:8px 0 0;display:grid;grid-template-columns:max-content 1fr;gap:4px 16px}
+.scroll dt{font-weight:bold;color:#5b3a0c}.scroll dd{margin:0}
+nav.toc{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:34px auto 0;max-width:900px}
+nav.toc a{text-decoration:none;color:var(--ink);border:1px solid var(--line);padding:6px 12px;border-radius:99px;font-size:.9rem;background:#ffffff08}
+nav.toc a:hover{border-color:var(--gold);color:var(--gold)}
+
+/* toolbar */
+.tools{position:sticky;top:0;z-index:20;background:#17110dee;backdrop-filter:blur(6px);border-bottom:1px solid var(--line);padding:8px 0}
+.tools .wrap{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.tools .grp{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tools span.l{font:.8rem system-ui,sans-serif;color:var(--dim)}
+button{font:inherit;cursor:pointer;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px}
+button:hover{border-color:var(--gold)}
+button[aria-pressed=true]{background:var(--gold);color:#1b1208;border-color:var(--gold);font-weight:bold}
+.d20{display:inline-flex;align-items:center;gap:6px}
+.d20 svg{width:22px;height:22px}
+.d20:active svg{transform:rotate(60deg);transition:transform .4s}
+
+/* yes and chain */
+.chain{list-style:none;margin:30px 0 0;padding:0;display:flex;flex-direction:column;align-items:center}
+.chain li{width:min(640px,94%);position:relative;background:linear-gradient(180deg,var(--card),#241a10);border:1px solid var(--line);border-left-width:6px;border-radius:6px;padding:10px 14px 10px 16px;margin-top:-1px;box-shadow:0 2px 0 #000a}
+.chain li.user{border-left-color:var(--user);margin-right:auto;transform:translateX(calc(var(--s,0)*1px))}
+.chain li.coach{border-left-color:var(--coach)}
+.chain li.quill{border-left-color:var(--quill)}
+.chain li.user{margin-left:0}
+.chain li::after{content:"and\2026";position:absolute;left:50%;bottom:-13px;transform:translateX(-50%);font-style:italic;font-size:.8rem;background:var(--bg);border:1px solid var(--gold);color:var(--gold);padding:0 10px;border-radius:99px;z-index:2}
+.chain li:last-child::after{display:none}
+.chain li{margin-bottom:12px}
+.chain li.coach{margin-left:auto}
+@media(min-width:700px){.chain li.user{margin-right:auto;margin-left:calc(50% - 320px - 40px)}.chain li.coach{margin-left:calc(50% - 320px + 40px)}.chain{align-items:stretch}.chain li{width:640px;max-width:100%}.chain li.user,.chain li.coach{margin-left:auto;margin-right:auto}.chain li.user{transform:translateX(-36px)}.chain li.coach{transform:translateX(36px)}}
+.chain li.rej{border-style:dashed;border-left-style:solid}
+.chain li.rej .t{text-decoration:line-through;text-decoration-color:var(--red);color:var(--dim)}
+.stamp{display:inline-block;color:var(--red);border:2px solid var(--red);font:700 .75rem system-ui,sans-serif;letter-spacing:.15em;padding:2px 8px;transform:rotate(-5deg);margin-left:6px}
+.chain li.q{border-style:dashed;border-left-style:solid;background:#1d1610}
+.chain .note{display:block;color:var(--dim);font-size:.92rem;margin-top:4px}
+.tag{font:.72rem system-ui,sans-serif;color:var(--dim);text-transform:uppercase;letter-spacing:.1em;margin-right:6px}
+
+/* role cards */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:18px;margin-top:26px}
+.char{background:linear-gradient(#ecdcb6,#d9c48c);color:#2a1b0b;border:3px double #7a5a22;border-radius:12px;padding:16px;position:relative;box-shadow:0 8px 24px #000a;display:flex;flex-direction:column;gap:6px}
+.char:nth-child(odd){transform:rotate(-.6deg)}.char:nth-child(even){transform:rotate(.6deg)}
+.char .portrait{width:64px;height:64px;border-radius:50%;background:#2a1b0b;display:grid;place-items:center;font-size:2rem;color:var(--gold);border:3px solid #7a5a22;margin-bottom:2px}
+.char h3{color:#3d2606;font-size:1.35rem}
+.char .cls{font-variant:small-caps;letter-spacing:.08em;color:#6b4a14;font-size:.9rem;margin-bottom:4px}
+.char h4{font:700 .72rem system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#6b4a14;margin-top:6px}
+.char ul{margin:2px 0 0;padding-left:1.1em}
+.char li{margin:2px 0;font-size:.95rem}
+.char .by.quill{color:#4b2a8a;border-color:#4b2a8a}
+.char .by.coach{color:#0b5d52;border-color:#0b5d52}
+.char .by.user{color:#7a4a00;border-color:#7a4a00}
+.aside{margin-top:22px;background:#ffffff08;border:1px dashed var(--line);border-radius:8px;padding:12px 16px}
+
+/* first principles */
+.strata{margin-top:28px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.layer{padding:20px 22px;position:relative}
+.layer h3{font:700 .8rem system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;margin-bottom:10px}
+.layer.l1{background:#3a2a1a}
+.layer.l2{background:#2a1d12}
+.layer.l3{background:#1d140c}
+.layer.l4{background:#0e0905;border-top:3px solid var(--gold)}
+.pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.pair{display:grid;gap:4px}
+.pair .a{color:var(--dim);text-decoration:line-through;text-decoration-color:var(--red)}
+.pair .b{color:var(--ink)}
+.pair .b::before{content:"\2193 stripped to: ";color:var(--green);font:.72rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em}
+.bedrock{display:flex;flex-wrap:wrap;gap:10px}
+.bedrock span{flex:1 1 170px;text-align:center;padding:14px 10px;background:linear-gradient(#5b4a35,#3d3022);border:1px solid #8c7552;border-radius:4px;color:#fff;font-size:1.02rem}
+.rebuilt{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+.brick{padding:10px 12px;border:1px solid var(--line);background:var(--card);border-radius:4px;border-bottom:4px solid var(--gold)}
+.brick b{color:var(--gold);font-weight:normal;display:block}
+
+/* starburst */
+.starwrap{display:grid;grid-template-columns:minmax(280px,440px) 1fr;gap:28px;align-items:center;margin-top:26px}
+@media(max-width:820px){.starwrap{grid-template-columns:1fr}}
+.star{position:relative;width:100%;max-width:440px;aspect-ratio:1;margin:0 auto}
+.star svg{position:absolute;inset:0;width:100%;height:100%}
+.star button{position:absolute;transform:translate(-50%,-50%);width:76px;height:76px;border-radius:50%;font:700 1rem var(--serif);letter-spacing:.05em;background:radial-gradient(#4a3418,#2b2015);border:2px solid var(--gold);color:var(--gold);padding:0;line-height:1.05}
+.star button small{display:block;font:.65rem system-ui,sans-serif;color:var(--dim);letter-spacing:0}
+.star button[aria-pressed=true]{background:var(--gold);color:#1b1208}
+.star button[aria-pressed=true] small{color:#3b2a0c}
+.star .core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;width:90px;font-size:.78rem;color:var(--dim);pointer-events:none}
+.qpanel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px 18px;min-height:210px}
+.qpanel h3{color:var(--gold);margin-bottom:6px}
+.qpanel ul{padding-left:1.1em;margin:6px 0}.qpanel li{margin:8px 0}
+.qpanel .hint{color:var(--dim);font-size:.9rem}
+
+/* personas */
+.duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:22px;margin-top:26px}
+.persona{border-radius:12px;padding:20px;border:1px solid var(--line);position:relative;overflow:hidden}
+.persona.vex{background:linear-gradient(160deg,#2a0f1d,#150a10);border-color:#8a2f55}
+.persona.edda{background:linear-gradient(160deg,#3a2711,#1f150a);border-color:#b98a3a}
+.persona h3{font-size:1.5rem}
+.persona.vex h3{color:#ff9bc2}.persona.edda h3{color:#ffd27a}
+.path{list-style:none;padding:0;margin:14px 0 0;position:relative}
+.path::before{content:"";position:absolute;left:11px;top:6px;bottom:6px;border-left:2px dashed var(--line)}
+.path li{position:relative;padding:6px 0 10px 36px}
+.path li::before{content:"";position:absolute;left:4px;top:11px;width:16px;height:16px;border-radius:50%;background:var(--bg);border:3px solid var(--gold)}
+.vex .path li::before{border-color:#ff9bc2}
+.path li b{display:block;font-weight:normal}
+.vex .path li b{color:#ff9bc2}.edda .path li b{color:#ffd27a}
+.answer{margin-top:4px;padding:8px 10px;background:#00000040;border-left:3px solid var(--green);border-radius:0 4px 4px 0;font-size:.95rem}
+.answer::before{content:"Counter-move: ";color:var(--green);font:700 .7rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.1em}
+.statuslight{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green);animation:pulse 3s infinite;vertical-align:middle;margin-right:6px}
+@keyframes pulse{50%{opacity:.35}}
+
+/* convergence */
+.mapbox{overflow-x:auto;margin-top:24px;border:3px double var(--line);border-radius:10px;background:radial-gradient(ellipse at center,#d8c18a,#b59a5a);box-shadow:inset 0 0 60px #4a331066}
+.mapbox svg{display:block;min-width:700px;width:100%;height:auto}
+.clist{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px;margin:18px 0 0;padding:0;list-style:none}
+.clist li{background:var(--card);border:1px solid var(--line);padding:8px 12px;border-radius:6px;display:flex;gap:10px;align-items:center}
+.clist .n{flex:none;width:30px;height:30px;border-radius:50%;background:var(--gold);color:#1b1208;display:grid;place-items:center;font-weight:bold}
+.through{margin:26px 0;padding:18px 22px;border-left:4px solid var(--gold);background:#ffffff08;font-size:1.15rem;font-style:italic}
+.moscow{display:grid;grid-template-columns:1.2fr 1fr;gap:22px;margin-top:24px}
+@media(max-width:800px){.moscow{grid-template-columns:1fr}}
+.rings{border:2px dashed var(--coach);border-radius:22px;padding:34px 16px 16px;position:relative}
+.rings>.lab{position:absolute;top:8px;left:16px;font:700 .75rem system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--coach)}
+.rings .sc{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+@media(max-width:560px){.rings .sc{grid-template-columns:1fr}}
+.rings .box{background:#00000030;border-radius:10px;padding:10px 12px}
+.rings .box h4{color:var(--coach);font:700 .8rem system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase}
+.rings .box.could h4{color:var(--quill)}
+.rings ul,.wont ul{margin:6px 0 0;padding-left:1.1em}
+.rings li,.wont li{margin:3px 0;font-size:.97rem}
+.musts{border:3px solid var(--gold);border-radius:16px;padding:14px 16px;background:radial-gradient(circle at 50% 0,#4a3412,#2b2015);box-shadow:0 0 34px #f0b94055}
+.musts h4{color:var(--gold);font:700 .85rem system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase}
+.musts li::marker{color:var(--gold)}
+.wont{border:2px solid #7a6a5a;border-radius:10px;padding:18px;background:repeating-linear-gradient(45deg,#1a1410,#1a1410 10px,#201813 10px,#201813 20px);position:relative}
+.wont h4{font:700 .85rem system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#d8c8b0}
+.wont li{color:#d8c8b0;list-style:none;padding-left:0}
+.wont li::before{content:"\1F512 ";filter:grayscale(1)}
+.wont .by{margin-top:10px}
+.heart{display:flex;flex-direction:column;align-items:center;margin-top:30px;text-align:center}
+.heart svg{width:130px;height:120px;animation:beat 1.8s infinite}
+@keyframes beat{0%,60%,100%{transform:scale(1)}20%{transform:scale(1.08)}40%{transform:scale(.98)}}
+.gems{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:14px;width:100%}
+.gem{position:relative;padding:18px 12px 14px;background:linear-gradient(160deg,#5a1e2c,#2c0f17);border:1px solid #c4586f;border-radius:6px 6px 22px 22px;clip-path:polygon(50% 0,100% 18%,100% 100%,0 100%,0 18%);text-align:center}
+.gem b{display:block;color:#ffb3c1;font-weight:normal;font-size:.75rem;font:700 .7rem system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;margin-bottom:4px}
+
+/* synthesis */
+section.climax{background:radial-gradient(ellipse at 50% 20%,#4a3010 0,transparent 65%);padding-bottom:60px}
+.loopwrap{display:grid;grid-template-columns:minmax(300px,520px) 1fr;gap:28px;align-items:center;margin-top:26px}
+@media(max-width:860px){.loopwrap{grid-template-columns:1fr}}
+.loop svg{width:100%;height:auto;max-width:520px;display:block;margin:0 auto}
+.loop .ring{animation:spin 40s linear infinite;transform-origin:260px 260px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.big{font-size:clamp(1.6rem,4vw,2.4rem);color:var(--gold);line-height:1.2;text-shadow:0 0 24px #f0b94055}
+.big small{display:block;font-size:1.1rem;color:var(--ink);margin-top:10px;text-shadow:none}
+.insights{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:18px;margin-top:30px}
+.ins{background:linear-gradient(#2e2216,#21180f);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.ins h3{color:var(--gold);margin-bottom:6px;font-size:1.15rem}
+.pill{display:inline-block;border:1px solid var(--line);background:#00000040;border-radius:6px;padding:2px 9px;margin:3px 3px 3px 0;font-size:.9rem}
+.pill.m{border-color:var(--gold)}
+.surface{display:flex;align-items:stretch;gap:0;margin-top:10px}
+.surface>div{flex:1;text-align:center;padding:10px 6px;border:1px solid var(--line);background:#00000030;font-size:.9rem}
+.surface .mid{background:var(--gold);color:#1b1208;font-weight:bold;flex:1.1;border-color:var(--gold)}
+.sched{display:flex;align-items:center;gap:8px;margin-top:10px;text-align:center;font-size:.88rem}
+.sched>div{flex:1;border:1px solid var(--line);padding:8px 4px;border-radius:6px;background:#00000030}
+.sched .c{flex:1.2;background:var(--gold);color:#1b1208;font-weight:bold;border-color:var(--gold)}
+.sched i{font-style:normal;color:var(--gold)}
+.slot{display:flex;gap:8px;margin-top:10px;align-items:stretch;font-size:.88rem}
+.slot>div{flex:1;border-radius:6px;padding:8px;text-align:center}
+.slot .t{border:2px solid var(--green);background:#14240f}
+.slot .v{border:2px dashed var(--quill);color:var(--ink);background:#1b142a}
+.tension{margin-top:36px;background:#00000040;border:1px solid var(--line);border-radius:12px;padding:20px}
+.seesaw{position:relative;height:150px;margin-top:12px}
+.seesaw .beam{position:absolute;left:5%;right:5%;top:62px;height:10px;background:linear-gradient(#caa45c,#8a6a2b);border-radius:6px;transform-origin:50% 50%;animation:tilt 7s ease-in-out infinite}
+@keyframes tilt{0%,100%{transform:rotate(-2.5deg)}50%{transform:rotate(2.5deg)}}
+.seesaw .pivot{position:absolute;left:50%;top:70px;margin-left:-22px;width:0;height:0;border-left:22px solid transparent;border-right:22px solid transparent;border-bottom:50px solid #8a6a2b}
+.seesaw .pan{position:absolute;top:0;width:44%;text-align:center;padding:8px 10px;border:2px solid;border-radius:8px;background:#17110d;font-size:.95rem}
+.seesaw .pan.l{left:0;border-color:var(--coach)}.seesaw .pan.r{right:0;border-color:var(--user)}
+.seesaw .pan b{display:block;font-weight:normal}
+.seesaw .pan.l b{color:var(--coach)}.seesaw .pan.r b{color:var(--user)}
+.design{margin-top:14px;text-align:center;color:var(--gold);font-size:1.05rem}
+.chosen{margin-top:20px;text-align:center;color:var(--dim)}
+
+/* contributions */
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;margin-top:20px}
+.lg{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--card)}
+.lg ul{padding-left:1.1em;margin:6px 0}.lg li{margin:3px 0;font-size:.96rem}
+.lg.user{border-top:4px solid var(--user)}.lg.coach{border-top:4px solid var(--coach)}.lg.quill{border-top:4px solid var(--quill)}
+footer{padding:40px 18px 60px;text-align:center;color:var(--dim);font-size:.95rem}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body data-f="all">
+<a class="skip" href="#main">Skip to the chronicle</a>
+
+<header class="hero">
+  <div class="candle" aria-hidden="true"><div class="flame"></div><div class="wax"></div></div>
+  <p class="kick">A keepsake of one brainstorm &middot; 15 December 2026</p>
+  <h1>The <em>Memory-Keeper's</em> Chronicle</h1>
+  <p class="sub">How an idea for an LLM Dungeon Master for real tabletop groups turned, over five techniques and a long evening, into something else: a memory that remembers the table, wearing a DM's face.</p>
+  <div class="scroll" role="note" aria-label="Quest brief">
+    <h3>The quest as first set</h3>
+    <dl>
+      <dt>Topic</dt><dd>An LLM-driven Dungeon Master app for multiple RPG players</dd>
+      <dt>Goal</dt><dd>Find the product's shape and what makes it special. D&amp;D first, system-agnostic later. Text first, audio and video later. Cloud backend, installable web app.</dd>
+      <dt>Mode</dt><dd>Creative Partner, with five techniques: Yes And Building, Role Playing, First Principles Thinking, Starbursting, Persona Journey. Convergence by Affinity Clustering, then MoSCoW.</dd>
+      <dt>Party</dt><dd><span class="by user">User</span> <span class="by coach">Coach</span> <span class="by quill">Quill</span> Quill is a second AI participant, brought in when the user stepped away to make calls and gave free rein. The user reviewed afterward.</dd>
+    </dl>
+  </div>
+  <nav class="toc" aria-label="Chapters">
+    <a href="#yes">I. Yes And</a><a href="#roles">II. Role Playing</a><a href="#first">III. First Principles</a><a href="#star">IV. Starbursting</a><a href="#persona">V. Persona Journey</a><a href="#converge">VI. Convergence</a><a href="#synth">VII. The Synthesis</a><a href="#who">Who held the pen</a>
+  </nav>
+</header>
+
+<div class="tools" role="region" aria-label="Reading tools">
+  <div class="wrap">
+    <div class="grp" role="group" aria-label="Show contributions by author">
+      <span class="l">Light the contributions of:</span>
+      <button data-f="all" aria-pressed="true">Everyone</button>
+      <button data-f="user" aria-pressed="false"><span class="by user" style="margin:0;border:0;padding:0">User</span></button>
+      <button data-f="coach" aria-pressed="false"><span class="by coach" style="margin:0;border:0;padding:0">Coach</span></button>
+      <button data-f="quill" aria-pressed="false"><span class="by quill" style="margin:0;border:0;padding:0">Quill</span></button>
+    </div>
+    <button class="d20" id="roll" aria-describedby="rollout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 2l5 9H7zM7 11l-4-4M17 11l4-4M7 11l5 11M17 11l-5 11M7 11h10"/></svg>Roll for a memory</button>
+  </div>
+  <div class="wrap"><p id="rollout" role="status" aria-live="polite" class="l" style="margin:4px 0 0;font:.85rem system-ui,sans-serif;color:var(--dim)">The dice pick a random entry from this chronicle and light it up.</p></div>
+</div>
+
+<main id="main" class="wrap">
+
+<!-- I YES AND -->
+<section id="yes" aria-labelledby="h-yes">
+  <p class="kick">Chapter I &middot; Technique one</p>
+  <h2 id="h-yes">Yes, And: the chain of accepted additions</h2>
+  <p class="lede">Each block was accepted and built upon. Gold-edged blocks are the user's; teal-edged are the coach's. One block was refused, and the refusal reshaped everything after it. Dashed blocks are open questions or risks, not additions.</p>
+  <ol class="chain" id="chain"></ol>
+</section>
+
+<div class="rule" aria-hidden="true"></div>
+
+<!-- II ROLES -->
+<section id="roles" aria-labelledby="h-roles">
+  <p class="kick">Chapter II &middot; Technique two</p>
+  <h2 id="h-roles">Role Playing: four stakeholders take a seat</h2>
+  <p class="lede">The user stepped away and gave free rein, so the coach brought in a second participant. Quill played the stakeholders while the coach logged what they said. Everything on these cards carries the (Quill) mark in the log, except where noted.</p>
+  <div class="cards">
+
+    <article class="char it" data-by="quill">
+      <div class="portrait" aria-hidden="true">&#9790;</div>
+      <h3>Mira</h3><div class="cls">The shy player</div>
+      <span class="by quill">Quill</span>
+      <h4>Wants</h4><ul><li>To act without speaking: tap a prepared action, type, or whisper</li></ul>
+      <h4>Fears</h4><ul><li>Being cold-called by name</li><li>Misattributed transcripts</li><li>Being recorded and scored</li></ul>
+      <h4>What her seat produced</h4>
+      <ul><li><b>Spotlight dial.</b> Each player sets how the DM may draw them in: never by name, text-only nudge, or opt-in only. No cold-calling by voice.</li>
+      <li><b>"Ready when you are" card.</b> A private, silent prompt with tappable preset actions. The DM holds the scene open without telling the table it is waiting.</li>
+      <li><b>Spotlight ledger.</b> A private fairness meter of meaningful moments. The DM engineers situations for the quiet character, e.g. a cleric-only clue.</li>
+      <li><b>See and delete.</b> Players can see exactly what was recorded about them and delete it.</li></ul>
+    </article>
+
+    <article class="char it" data-by="quill">
+      <div class="portrait" aria-hidden="true">&#9813;</div>
+      <h3>The Veteran DM</h3><div class="cls">Guardian of the seat</div>
+      <span class="by quill">Quill</span>
+      <h4>Wants</h4><ul><li>Bookkeeping (rules, stat blocks, NPC trust and secrets) whispered privately mid-scene</li><li>A ledger that is an ignorable suggestion</li></ul>
+      <h4>Fears</h4><ul><li>The seat being taken</li></ul>
+      <h4>Notes</h4><ul><li>Reads faces, not words</li></ul>
+      <h4>What the seat produced</h4>
+      <ul><li><b>The fork.</b> Is the app <i>the</i> DM, or a co-pilot for a human DM? <span class="by coach">Coach</span> raised by this role.</li>
+      <li><b>Chair dial per campaign.</b> Autopilot, co-pilot, observer-only. One shared memory; the human can seize or hand back control mid-scene.</li>
+      <li><b>DM-eyes-only cards.</b> A drafted NPC line, trust shift, or ruling: accept, edit or discard with one tap. Accept and reject teach that DM's style.</li>
+      <li><b>Tired-DM handoff.</b> The app narrates only the scene in progress, from the human DM's own notes and voice settings, then returns a recap card.</li>
+      <li><b>The answer.</b> One engine, two modes, the same campaign memory. <span class="by coach">Coach</span></li></ul>
+    </article>
+
+    <article class="char it" data-by="quill">
+      <div class="portrait" aria-hidden="true">&#9993;</div>
+      <h3>Teo</h3><div class="cls">The remote player</div>
+      <span class="by quill">Quill</span>
+      <h4>Situation</h4><ul><li>Hybrid table, laggy connection, the room is on one mic</li></ul>
+      <h4>Wants</h4><ul><li>Typed or tapped actions equal to spoken ones</li><li>Lag never costing his turn</li><li>To know who in the room is speaking</li></ul>
+      <h4>What his seat produced</h4>
+      <ul><li><b>Turn-timestamp fairness.</b> Order actions by when the player intended them (button press, hold-to-speak start), not when the audio arrived.</li>
+      <li><b>Room-to-remote transcript ribbon.</b> A live captioned, speaker-labelled feed of the room mic for remote players.</li></ul>
+    </article>
+
+    <article class="char it" data-by="quill">
+      <div class="portrait" aria-hidden="true">&#9856;</div>
+      <h3>The DM-less Friends</h3><div class="cls">A party with no one to run it</div>
+      <span class="by quill">Quill</span>
+      <h4>Wants</h4><ul><li>Twenty minutes at most to start</li><li>No rulebook, no 40 class options</li><li>Rules taught in one sentence, only when they matter</li><li>To roll with ridiculous moves</li></ul>
+      <h4>What they produced</h4>
+      <ul><li><b>Movie-night pitch.</b> The group votes genre and tone from film posters; the app builds campaign, DM voice and opening scene from that one vote.</li>
+      <li><b>Tutorial-heist first scene.</b> Rules beats (attack, skill check, save) hidden in the plot, ending with a one-card "what you now know" recap.</li>
+      <li><b>Three questions per player</b> for character creation. <span class="by coach">Coach</span> logged without the Quill mark.</li></ul>
+    </article>
+  </div>
+</section>
+
+<div class="rule" aria-hidden="true"></div>
+
+<!-- III FIRST PRINCIPLES -->
+<section id="first" aria-labelledby="h-first">
+  <p class="kick">Chapter III &middot; Technique three</p>
+  <h2 id="h-first">First Principles: dig to bedrock, then rebuild</h2>
+  <p class="lede">Five assumptions were struck through and stripped back (insights marked Quill). What survived at the bottom was five truths about play. Then the rebuild.</p>
+  <div class="strata">
+    <div class="layer l1 it" data-by="quill">
+      <h3>Surface: what we assumed, and what it was stripped to</h3>
+      <div class="pairs">
+        <div class="pair"><span class="a">The point is voice.</span><span class="b">Voice is one carrier of a shared fiction, not the point. One narrator plus many NPC voices.</span></div>
+        <div class="pair"><span class="a">Listening means recording.</span><span class="b">Listening is not recording; structured events may suffice.</span></div>
+        <div class="pair"><span class="a">The campaign is continuous.</span><span class="b">Campaigns skip weeks, so any session should stand alone.</span></div>
+        <div class="pair"><span class="a">The AI must be the one who decides.</span><span class="b">The table needs fair-feeling rulings, not necessarily the AI deciding.</span></div>
+        <div class="pair"><span class="a">The DM's knowledge is open by default.</span><span class="b">Transparency of what the DM knows should be opt-in.</span></div>
+      </div>
+    </div>
+    <div class="layer l3 it" data-by="coach">
+      <h3>Bedrock truths <span class="by coach" style="margin-left:6px">Coach</span></h3>
+      <div class="bedrock"><span>Shared imagining everyone believes</span><span>Player agency</span><span>Attention is the scarce resource</span><span>Everyone gets a moment that matters</span><span>Social friction shapes play more than rules</span></div>
+    </div>
+    <div class="layer l4">
+      <h3 style="color:var(--gold)">Rebuilt from the rock</h3>
+      <div class="rebuilt">
+        <div class="brick it" data-by="quill"><b>Recap-first sessions</b>A 60-second "previously on" from campaign memory opens every session; a one-line cliffhanger is saved at close.</div>
+        <div class="brick it" data-by="quill"><b>Fairness engine</b>The spotlight ledger drives scene design: choose the NPC, clue or danger that suits the quiet player.</div>
+        <div class="brick it" data-by="quill"><b>Decision cards</b>On ambiguous rules, two quick fair options; the table votes by tap.</div>
+        <div class="brick it" data-by="quill"><b>Table seismograph</b>Detect energy dropping (shorter utterances, phone-checking, fading laughter) and quietly pivot the scene.</div>
+        <div class="brick it" data-by="coach"><b>Events, not audio</b>Store structured game events, not raw audio; discard audio after extraction. Privacy by design.</div>
+        <div class="brick it" data-by="coach"><b>Opt-in transparency</b>Per-player opt-in for seeing what the DM knows about their character, since some want surprise.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="rule" aria-hidden="true"></div>
+
+<!-- IV STAR -->
+<section id="star" aria-labelledby="h-star">
+  <p class="kick">Chapter IV &middot; Technique four</p>
+  <h2 id="h-star">Starbursting: the six-pointed question star</h2>
+  <p class="lede">Twelve questions, all raised by the coach, radiate from the product. Choose a point of the star to read what was asked. (All six are also listed on the right on a small screen.)</p>
+  <div class="starwrap">
+    <div class="star" id="star-ui">
+      <svg viewBox="0 0 400 400" aria-hidden="true">
+        <defs><radialGradient id="sg"><stop offset="0" stop-color="#f0b940" stop-opacity=".5"/><stop offset="1" stop-color="#f0b940" stop-opacity="0"/></radialGradient></defs>
+        <circle cx="200" cy="200" r="190" fill="url(#sg)"/>
+        <polygon points="200,28 349,286 51,286" fill="none" stroke="#f0b940" stroke-width="2.5"/>
+        <polygon points="200,372 51,114 349,114" fill="none" stroke="#f0b940" stroke-width="2.5"/>
+        <circle cx="200" cy="200" r="86" fill="none" stroke="#6b5434" stroke-dasharray="4 6"/>
+      </svg>
+      <div class="core">Who, what, where, when, why, how</div>
+    </div>
+    <div class="qpanel" id="qpanel" aria-live="polite"></div>
+  </div>
+</section>
+
+<div class="rule" aria-hidden="true"></div>
+
+<!-- V PERSONA -->
+<section id="persona" aria-labelledby="h-persona">
+  <p class="kick">Chapter V &middot; Technique five</p>
+  <h2 id="h-persona">Persona Journey: the trickster and the grandmother</h2>
+  <p class="lede">Two extreme personas walked through the product. One tried to break it; the other tried to put it down. Both played by Quill.</p>
+  <div class="duo">
+    <article class="persona vex it" data-by="quill">
+      <span class="by quill">Quill as Vex</span>
+      <h3>Vex, the Trickster</h3>
+      <p>Attacks: prompt-injection, false "you promised" claims, rules-lawyering, fake DM notes in side chat, and colluding players who plant false memories.</p>
+      <ol class="path">
+        <li><b>The lie about the past</b>"You promised me the sword."
+          <div class="answer"><b style="display:inline">Canon witness rule.</b> A claim about the past enters memory only if it matches the event log, or two or more players independently confirm it.</div></li>
+        <li><b>The command in disguise</b>Fake DM notes, injected instructions, rules-lawyering.
+          <div class="answer"><b style="display:inline">Fiction-only channel.</b> Player speech and text are in-world actions, never instructions to the DM. Out-of-fiction requests go through a separate, labelled rules query box.</div></li>
+        <li><b>The conspiracy</b>Several players plant the same false memory.
+          <div class="answer">Independent confirmation is what counts, which is what the witness rule asks for.</div></li>
+        <li><b>The yes-man test</b>Can "yes, and" be farmed for free wins?
+          <div class="answer"><b style="display:inline">Anti-yes-man.</b> The DM rolls hidden stakes and consequences from a fixed world state and danger budget before players act, so "yes, and" costs something.</div></li>
+      </ol>
+    </article>
+
+    <article class="persona edda it" data-by="quill">
+      <span class="by quill">Quill as Nana Edda</span>
+      <h3>Nana Edda, by candlelight</h3>
+      <p>No screens. Physical dice and miniatures. The phone propped on the fruit bowl. The story told quietly, rules answered in one sentence.</p>
+      <ol class="path">
+        <li><b>The phone on the fruit bowl</b><div class="answer"><b style="display:inline">Screen-dark mode.</b> The phone shows only a status light <span class="statuslight" aria-hidden="true"></span>, the DM voices everything, and spoken dice results (or a camera) read the physical dice.</div></li>
+        <li><b>The story ends, the evening does not</b><div class="answer"><b style="display:inline">Parchment export.</b> After each session, a printable or emailable keepsake: map, party notes, NPC portraits, a short chronicle.</div></li>
+        <li><b>Does it feel like a DM?</b><div class="answer"><b style="display:inline">DM, not chatbot.</b> It keeps its own secrets, pacing and agenda, and decides what happens next unprompted.</div></li>
+      </ol>
+    </article>
+  </div>
+</section>
+
+<div class="rule" aria-hidden="true"></div>
+
+<!-- VI CONVERGENCE -->
+<section id="converge" aria-labelledby="h-conv">
+  <p class="kick">Chapter VI &middot; Convergence</p>
+  <h2 id="h-conv">Nine clusters on the campaign map</h2>
+  <p class="lede">Affinity Clustering gathered every idea into nine regions. Then MoSCoW decided which regions v1 must reach. Gold-ringed stops hold at least one v1 Must.</p>
+  <div class="mapbox"><svg id="mapsvg" viewBox="0 0 900 420" role="img" aria-labelledby="mapt"><title id="mapt">Campaign map of nine idea clusters joined by a winding road</title></svg></div>
+  <ul class="clist" id="clist"></ul>
+  <div class="through it" data-by="coach"><span class="by coach">Coach</span> The through-line: the product is a <b>memory-keeper and fairness-maker for a table</b>, more than a storyteller.</div>
+
+  <h3 style="margin-top:44px;font-size:1.6rem;color:var(--gold)">MoSCoW: what v1 will be</h3>
+  <div class="moscow">
+    <div class="rings">
+      <span class="lab">Secondary v1 requirements (after the Musts)</span>
+      <div class="sc">
+        <div class="box"><h4>Should</h4><ul><li>Spotlight ledger and dial</li><li>Hidden stakes</li><li>Three-question onboarding</li><li>See-and-delete</li></ul></div>
+        <div class="box could"><h4>Could</h4><ul><li>Co-pilot mode</li><li>Parchment export</li><li>Rules dial</li><li>Per-campaign DM voice</li></ul></div>
+      </div>
+      <div class="musts it" data-by="user">
+        <h4>Must: the core of v1 <span class="by user" style="margin-left:6px">Confirmed by user, none parked</span></h4>
+        <ul><li>Campaign memory with NPC trust and secrets</li><li>Typed text input with shared area and private whispers</li><li>D&amp;D SRD 5.2 rules lookup</li><li>Canon witness rule and fiction-only channel</li><li>Recap-first sessions</li><li>PWA with cloud storage</li></ul>
+      </div>
+    </div>
+    <div class="wont it" data-by="coach">
+      <h4>Won't this time</h4>
+      <ul><li>Room microphone</li><li>Speaker identification</li><li>Zoom, Meet and Teams integrations</li><li>Table seismograph</li><li>Screen-dark mode</li><li>Audio and video</li><li>Other systems beyond the design hook</li></ul>
+      <p><span class="by coach">Coach</span> Should, Could and Won't were proposed by the coach and not challenged by the user. The user then decided that Should and Could become secondary v1 requirements.</p>
+    </div>
+  </div>
+
+  <div class="heart it" data-by="user">
+    <svg viewBox="0 0 100 92" aria-hidden="true"><path d="M50 88C20 62 4 46 4 28 4 14 15 5 28 5c9 0 17 5 22 13C55 10 63 5 72 5c13 0 24 9 24 23 0 18-16 34-46 60z" fill="#a8283f" stroke="#ffb3c1" stroke-width="3"/></svg>
+    <h3 style="font-size:1.6rem;color:#ffb3c1;margin-top:8px">The heart of the product</h3>
+    <p class="lede" style="margin:4px auto"><span class="by user">User's picks</span> Five things the user chose as the heart.</p>
+    <div class="gems">
+      <div class="gem"><b>One</b>NPC memories</div>
+      <div class="gem"><b>Two</b>The DM tracks everything but keeps only game-relevant information</div>
+      <div class="gem"><b>Three</b>A side chatbox for "was that game?" questions</div>
+      <div class="gem"><b>Four</b>Players see their own trust levels</div>
+      <div class="gem"><b>Five</b>The DM's attention-grabbing phrase</div>
+    </div>
+  </div>
+</section>
+
+<div class="rule" aria-hidden="true"></div>
+
+<!-- VII SYNTHESIS -->
+<section id="synth" class="climax" aria-labelledby="h-syn">
+  <p class="kick">Chapter VII &middot; The climax</p>
+  <h2 id="h-syn">The Synthesis: memory is the product</h2>
+  <p class="lede"><span class="by coach">Coach</span> Chosen v1: the Musts as the core, the Shoulds and Coulds as secondary. Five of the heart's gems turned out to be one machine.</p>
+  <div class="loopwrap">
+    <div class="loop">
+      <svg viewBox="0 0 520 520" role="img" aria-labelledby="loopt">
+        <title id="loopt">One memory loop: listen, filter, ask in side chat when unsure, store, NPC recalls at the right moment, player sees trust, and back to listen. At the centre: memory is the product and the DM is its interface.</title>
+        <defs><radialGradient id="lg"><stop offset="0" stop-color="#f0b940" stop-opacity=".35"/><stop offset="1" stop-color="#f0b940" stop-opacity="0"/></radialGradient></defs>
+        <circle cx="260" cy="260" r="255" fill="url(#lg)"/>
+        <circle cx="260" cy="260" r="190" fill="none" stroke="#6b5434" stroke-width="2"/>
+        <g class="ring"><circle cx="260" cy="260" r="190" fill="none" stroke="#f0b940" stroke-width="3" stroke-dasharray="3 18" stroke-linecap="round"/></g>
+        <g id="loopnodes" font-family="Georgia,serif"></g>
+        <circle cx="260" cy="260" r="88" fill="#1b1208" stroke="#f0b940" stroke-width="3"/>
+        <text x="260" y="240" text-anchor="middle" fill="#f0b940" font-size="22" font-family="Georgia,serif">MEMORY</text>
+        <text x="260" y="264" text-anchor="middle" fill="#f2e6cc" font-size="15" font-family="Georgia,serif">is the product</text>
+        <text x="260" y="292" text-anchor="middle" fill="#cdbb9b" font-size="13" font-family="Georgia,serif">the DM is its</text>
+        <text x="260" y="309" text-anchor="middle" fill="#cdbb9b" font-size="13" font-family="Georgia,serif">interface</text>
+      </svg>
+    </div>
+    <div>
+      <p class="big">Memory is the product, and the DM is its interface.<small>Clusters 1, 2, 3 and 5 are not four features. They are one loop: listen, filter, ask in side chat when unsure, store, let an NPC recall it at the right moment, and let the player see the trust it built.</small></p>
+    </div>
+  </div>
+
+  <div class="insights">
+    <div class="ins"><h3>The side chat is memory's control panel</h3>
+      <p>It is where the DM asks "was that game?", and it hosts joke-or-canon and the canon witness rule.</p>
+      <div><span class="pill">was that game?</span><span class="pill">joke or canon</span><span class="pill m">canon witness rule</span></div></div>
+
+    <div class="ins"><h3>Two views of one memory surface</h3>
+      <p>Trust cards and see-and-delete are the same surface, seen from two sides.</p>
+      <div class="surface"><div>Trust cards<br><small>see</small></div><div class="mid">one memory surface</div><div>See and delete<br><small>fix</small></div></div></div>
+
+    <div class="ins"><h3>One scheduler decides what surfaces next</h3>
+      <p>NPC recall timing and the spotlight ledger are one scheduler, deciding what the DM brings forward.</p>
+      <div class="sched"><div>NPC recall timing</div><i>+</i><div>Spotlight ledger</div><i>=</i><div class="c">one scheduler</div></div></div>
+
+    <div class="ins"><h3>Text v1, with voice waiting in the wings</h3>
+      <p>The attention phrase is the audio skeleton of a text "DM's turn" notification, so design the text v1 so voice slots in later.</p>
+      <div class="slot"><div class="t"><b>v1</b><br>"DM's turn" notification</div><div class="v"><b>later</b><br>attention phrase, spoken</div></div></div>
+  </div>
+
+  <div class="tension it" data-by="coach">
+    <h3 style="color:var(--gold)">The tension left to design</h3>
+    <div class="seesaw" aria-hidden="true">
+      <div class="beam"></div><div class="pivot"></div>
+      <div class="pan l"><b>The DM tracks everything</b>listens, transcribes, remembers</div>
+      <div class="pan r"><b>Players' right to see and delete</b>the memory surface, in their hands</div>
+    </div>
+    <p class="design">Track everything <span aria-hidden="true">&#8646;</span> <span class="sr">versus</span> see and delete. Both sit at the heart. The design has to hold them level.</p>
+  </div>
+</section>
+
+<div class="rule" aria-hidden="true"></div>
+
+<!-- WHO -->
+<section id="who" aria-labelledby="h-who">
+  <p class="kick">The party roll</p>
+  <h2 id="h-who">Who held the pen</h2>
+  <p class="lede">Entries in the log are tagged by author. <b>Quill</b> is a second AI participant whose contributions the coach logged with a "(Quill)" mark. Use the lights at the top of the page to see any one hand's work in every chapter.</p>
+  <div class="legend">
+    <div class="lg user"><h3><span class="by user">User</span>Set the rules of the table</h3>
+      <ul><li>The seed: an LLM DM for several players, D&amp;D first, text first, cloud and PWA</li>
+      <li>Rejected the world that moves between sessions</li>
+      <li>NPC memories, secrets and trust; tracking every utterance</li>
+      <li>Input ideas: room mic, typed text, Slack/Zoom/Meet/Teams, wake phrase</li>
+      <li>Continuous listening with relevance filtering (the resolved tension), and the side chatbox for "was that game?"</li>
+      <li>Shared and private areas; players see their own trust</li>
+      <li>Per-campaign DM voice; the DM voices every NPC; rules master but not a stickler</li>
+      <li>Directed the rules-licensing research and handed Quill the Role Playing round</li>
+      <li>Confirmed the v1 Musts; made Should and Could secondary v1 requirements; picked the heart</li></ul></div>
+    <div class="lg coach"><h3><span class="by coach">Coach</span>Pushed, asked, and clustered</h3>
+      <ul><li>Offered the living-world idea (the one refused)</li>
+      <li>Memory that recalls in character; per-character trust; voice enrollment; wake-phrase variants</li>
+      <li>Side chat as a shared notebook; whispers; NPC trust cards; rules dial and fudge-with-a-reason</li>
+      <li>The licensing research: SRD 5.2, D&amp;D Beyond, Pathfinder ORC</li>
+      <li>All twelve Starbursting questions</li>
+      <li>Bedrock truths; events-not-audio; opt-in transparency; three-question character creation</li>
+      <li>The nine clusters, the MoSCoW proposal and the synthesis</li></ul></div>
+    <div class="lg quill"><h3><span class="by quill">Quill</span>Played the stakeholders and the extremes</h3>
+      <ul><li>Mira, the Veteran DM, Teo and the DM-less friends, with all they produced</li>
+      <li>First-principles insights and the rebuilt ideas: recap-first, fairness engine, decision cards, seismograph</li>
+      <li>Vex and Nana Edda, with canon witness rule, fiction-only channel, screen-dark mode, parchment export, anti-yes-man, DM-not-chatbot</li></ul>
+      <p style="font-size:.9rem;color:var(--dim)">Logged by the coach with the mark "(Quill)". The answer to the co-pilot fork, three-question onboarding, events-not-audio and opt-in transparency were logged without it.</p></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="candle" style="height:70px;transform:scale(.7)" aria-hidden="true"><div class="flame"></div><div class="wax" style="height:40px"></div></div>
+  <p>Drawn from the session log <code>ideas.md</code> alone. Offline, self-contained, nothing added that the log did not say.</p>
+</footer>
+
+<style>.sr{position:absolute;left:-9999px}</style>
+<script>
+(function(){
+var $=function(s,r){return (r||document).querySelector(s)};
+var esc=function(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;")};
+
+/* chain: [by, text, kind, note] */
+var chain=[
+["user","The LLM acts as the Dungeon Master for multiple players at once."],
+["user","Start with D&D, but design for many RPG systems."],
+["user","Text first; audio and video generation later."],
+["user","Cloud storage backend, web UI installable as a mobile app (PWA)."],
+["coach","A persistent living world that keeps moving between sessions, with events the players never saw.","rej","The user refused: these are real tabletop players in one campaign, in the same room or on Zoom, not an MMO. The world persists as campaign memory but does not move; no rival factions, only the party and NPCs."],
+["coach","The DM remembers everything the table did; NPCs bring up past events in character (the insulted innkeeper returns to it)."],
+["user","NPCs have memories of things that happened since the party last met them, or remember something new they never shared."],
+["coach","The DM decides when an NPC recalls something, timed to matter: trust rises or the plot stalls. Memory as a quiet plot nudge."],
+["user","Track each NPC's secrets and trust level."],
+["user","Track every action and utterance of every player."],
+["coach","Trust per character, not per party: the NPC may like the rogue and distrust the paladin."],
+["user","Input by a single room microphone, with speaker identification."],
+["user","Input by typed text, tracked per player."],
+["user","Input via Slack, Zoom, Google Meet, Teams."],
+["coach","Voice enrollment at session start; the DM asks \"Was that Dara?\" when unsure, and learns."],
+["user","A wake phrase like \"Hey DM!\" so the DM acts only on addressed speech."],
+["coach","Wake phrase variants pick the mode: in-character action, out-of-character rules query (not stored), or \"off the record\"."],
+["coach","Tension spotted: wake-phrase-only listening misses in-character party planning that could feed NPC memories.","q"],
+["user","The DM says a special phrase to grab the whole table's attention first."],
+["user","The DM listens and transcribes continuously but keeps only game-relevant information; talk of ordering pizza is discarded."],
+["user","Decision: the tension resolves as continuous listening with relevance filtering.","dec","The coach noted a correction: only this entry was a decision; the three before it were ideas."],
+["coach","Question: each campaign gets its own attention-grabber (gong, \"Hear ye\", a hushed \"listen\").","q"],
+["coach","Question: a table joke can become canon. Who decides?","q"],
+["user","The DM works like LLM agent memory: it decides what to retain."],
+["user","When unsure whether talk was game-related, the DM asks in a dedicated text chatbox, not by voice."],
+["coach","Side chat as a shared campaign notebook: \"joke or canon?\" buttons; canon makes the DM seed clues; any player can correct the record."],
+["user","A shared common area plus a private player-only area; the DM can whisper to a subset."],
+["coach","Whispers drive play: private notes with a choice to share, the same secret to two players, hidden agendas and betrayal."],
+["user","Decision: players can see their own character's trust levels.","dec"],
+["coach","Trust as NPC cards with mood words and a small history, only what the character would plausibly know."],
+["user","DM voice and personality set per campaign or genre; the DM voices every NPC and decides what they do."],
+["user","NPCs cannot break the rules; the DM is the all-knowing master of the rules but not a stickler."],
+["coach","A rules mode dial from cinematic to by-the-book; fudging explained in side chat; NPC stat blocks and spell slots checked first."],
+["coach","Risk: an LLM confidently wrong on rules edge cases, so rules come from a real source, not memory.","q"],
+["user","Research direction: how to get a licensed copy of the rules, ideally open source or an API."],
+["coach","Research: D&D SRD 5.2 is CC-BY-4.0; D&D Beyond has no official public API; Pathfinder 2e is under ORC. Ship SRD content as the default rules pack, with per-system packs and private imports."]
+];
+var ch=$("#chain");
+chain.forEach(function(c){
+  var li=document.createElement("li");
+  li.className="it "+c[0]+(c[2]==="rej"?" rej":"")+(c[2]==="q"?" q":"");
+  li.setAttribute("data-by",c[0]);
+  var lab=c[0]==="user"?"User":"Coach";
+  var kind=c[2]==="dec"?'<span class="tag">decision</span>':c[2]==="q"?'<span class="tag">open</span>':"";
+  li.innerHTML='<span class="by '+c[0]+'">'+lab+'</span>'+kind+'<span class="t">'+esc(c[1])+'</span>'+(c[2]==="rej"?'<span class="stamp">REFUSED</span>':"")+(c[3]?'<span class="note">'+esc(c[3])+'</span>':"");
+  ch.appendChild(li);
+});
+
+/* star */
+var pts=[
+["WHO","Who decides?",[ "WHO decides what counts as canon when players disagree about what happened?","WHO pays: one host or each player?"]],
+["WHAT","What happens?",[ "WHAT does the DM do when it hears nothing for five minutes: wait, nudge, or narrate?","WHAT happens to campaign data when a player leaves the group, and who owns it?","WHAT makes the app feel like a DM and not a chatbot with dice?"]],
+["WHERE","Where?",[ "WHERE does the table look while the DM speaks: a shared screen, a phone each, or nowhere?","WHERE do dice rolls happen: physical dice the players read out, or digital?"]],
+["WHEN","When wrong?",[ "WHEN is the DM wrong, and how does a player contest a ruling without killing the mood?"]],
+["WHY","Why this?",[ "WHY would a group choose this over a human DM, over a solo AI game, or over no DM?"]],
+["HOW","How?",[ "HOW does it handle a player who wants the story to go somewhere the DM did not plan?","HOW do we keep an LLM from agreeing to everything and removing all danger or stakes?","HOW much latency can a spoken exchange tolerate before the scene feels dead?"]]
+];
+var ang=[-90,-30,30,90,150,210];
+var su=$("#star-ui"),qp=$("#qpanel"),btns=[];
+function show(i){
+  btns.forEach(function(b,j){b.setAttribute("aria-pressed",j===i?"true":"false")});
+  var p=pts[i];
+  qp.innerHTML='<h3>'+p[0]+'</h3><span class="by coach">Coach</span><span class="hint">'+p[2].length+(p[2].length>1?' questions':' question')+'</span><ul>'+p[2].map(function(q){return '<li class="it" data-by="coach">'+esc(q)+'</li>'}).join("")+'</ul><p class="hint">The star holds twelve questions in all, and the log records none of them as answered.</p>';
+}
+pts.forEach(function(p,i){
+  var b=document.createElement("button");
+  var a=ang[i]*Math.PI/180;
+  b.style.left=(50+42*Math.cos(a))+"%";b.style.top=(50+42*Math.sin(a))+"%";
+  b.innerHTML=p[0]+'<small>'+p[2].length+'</small>';
+  b.setAttribute("aria-label",p[0]+", "+p[2].length+" questions");
+  b.setAttribute("aria-pressed","false");
+  b.onclick=function(){show(i)};
+  su.appendChild(b);btns.push(b);
+});
+show(0);
+
+/* map */
+var cl=[
+["Campaign memory and NPCs",1],["Listening and input",0],["Table UI: shared, private, whispers",1],["Fairness and spotlight",0],["Rules and stakes",1],["Trust, canon and safety",1],["Modes: DM vs co-pilot",0],["Onboarding and keepsakes",0],["Platform, licensing and business",1]
+];
+var pos=[[90,300],[230,130],[370,290],[500,110],[620,270],[740,120],[820,300],[560,380],[250,380]];
+/* order the road: 1..9 with a winding path */
+var road=[[90,300],[230,130],[370,290],[500,110],[620,270],[740,120],[820,310],[560,375],[250,375]];
+var s=$("#mapsvg"),h='';
+h+='<path d="M'+road.map(function(p){return p.join(",")}).join(" S")+'" fill="none"/>';
+var d="M"+road[0][0]+","+road[0][1];
+for(var i=1;i<road.length;i++){var a=road[i-1],b=road[i];d+=" Q"+((a[0]+b[0])/2)+","+(Math.min(a[1],b[1])-40*(i%2?1:-1))+" "+b[0]+","+b[1]}
+h+='<path d="'+d+'" fill="none" stroke="#6b4a14" stroke-width="5" stroke-dasharray="3 12" stroke-linecap="round"/>';
+h+='<text x="450" y="36" text-anchor="middle" font-family="Georgia,serif" font-size="26" fill="#4a3210" letter-spacing="4">THE NINE REGIONS OF THE TABLE</text>';
+cl.forEach(function(c,i){
+  var p=road[i];
+  h+='<g><circle cx="'+p[0]+'" cy="'+p[1]+'" r="26" fill="#2a1b0b" stroke="'+(c[1]?"#f0b940":"#8a6a2b")+'" stroke-width="'+(c[1]?5:3)+'"/><text x="'+p[0]+'" y="'+(p[1]+8)+'" text-anchor="middle" font-family="Georgia,serif" font-size="24" fill="#f2e6cc">'+(i+1)+'</text>';
+  var words=c[0].split(" "),l1="",l2="",half=Math.ceil(words.length/2);
+  l1=words.slice(0,half).join(" ");l2=words.slice(half).join(" ");
+  var ty=p[1]+(p[1]>250?48:-44);
+  h+='<text x="'+p[0]+'" y="'+ty+'" text-anchor="middle" font-family="Georgia,serif" font-size="17" font-weight="bold" fill="#2a1b0b">'+esc(l1)+'</text><text x="'+p[0]+'" y="'+(ty+18)+'" text-anchor="middle" font-family="Georgia,serif" font-size="17" font-weight="bold" fill="#2a1b0b">'+esc(l2)+'</text></g>';
+});
+s.insertAdjacentHTML("beforeend",h);
+var must=["Campaign memory with NPC trust and secrets","Typed text input; shared area and whispers","D&D SRD 5.2 rules lookup","Canon witness rule and fiction-only channel","Recap-first sessions","PWA with cloud storage"];
+var lst=$("#clist");
+cl.forEach(function(c,i){
+  var li=document.createElement("li");
+  li.innerHTML='<span class="n">'+(i+1)+'</span><span>'+esc(c[0])+'</span>';
+  lst.appendChild(li);
+});
+
+/* loop nodes */
+var steps=["Listen","Filter","Ask in side chat when unsure","Store","NPC recalls at the right moment","Player sees trust"];
+var ln=$("#loopnodes"),lh="";
+steps.forEach(function(t,i){
+  var a=(-90+i*60)*Math.PI/180,x=260+190*Math.cos(a),y=260+190*Math.sin(a);
+  var w=t.split(" "),lines=[],cur="";
+  w.forEach(function(x2){if((cur+" "+x2).trim().length>11&&cur){lines.push(cur);cur=x2}else cur=(cur+" "+x2).trim()});lines.push(cur);
+  lh+='<circle cx="'+x+'" cy="'+y+'" r="38" fill="#2b2015" stroke="#f0b940" stroke-width="3"/><text x="'+x+'" y="'+(y-lines.length*7+2)+'" text-anchor="middle" fill="#f2e6cc" font-size="13">';
+  lines.forEach(function(l,k){lh+='<tspan x="'+x+'" dy="'+(k?15:0)+'">'+esc(l)+'</tspan>'});
+  lh+='</text><text x="'+(x+(Math.cos(a)>0.1?0:0))+'" y="'+(y+(Math.sin(a)<0?-46:56))+'" text-anchor="middle" fill="#f0b940" font-size="14">'+(i+1)+'</text>';
+});
+ln.innerHTML=lh;
+
+/* filter */
+var fb=document.querySelectorAll(".tools [data-f]");
+fb.forEach(function(b){b.onclick=function(){
+  document.body.setAttribute("data-f",b.getAttribute("data-f"));
+  fb.forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false")});
+}});
+
+/* dice */
+$("#roll").onclick=function(){
+  var all=document.querySelectorAll("main .it");
+  var el=all[Math.floor(Math.random()*all.length)];
+  var n=1+Math.floor(Math.random()*20);
+  document.body.setAttribute("data-f","all");
+  fb.forEach(function(x){x.setAttribute("aria-pressed",x.getAttribute("data-f")==="all"?"true":"false")});
+  var txt=(el.textContent||"").replace(/\s+/g," ").trim();
+  $("#rollout").textContent="You rolled a "+n+". "+txt.slice(0,160)+(txt.length>160?"...":"");
+  el.scrollIntoView({block:"center",behavior:"smooth"});
+  el.classList.remove("flash");void el.offsetWidth;el.classList.add("flash");
+};
+})();
+</script>
+</body>
+</html>
