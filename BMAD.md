@@ -18,7 +18,7 @@ cd MyPersonalDungeonMaster
 claude
 ```
 
-Then read [`README.md`](README.md) and the one-page pitch in `_bmad-output/brainstorm-ai-dungeon-master/`. If BMad asks about first-run setup, say `bmad` and follow it. Your personal state stays on your machine and is git-ignored.
+Then read [`README.md`](README.md) and the one-page pitch in `_bmad-output/initiative-my-personal-dungeon-master/brainstorm-ai-dungeon-master/`. If BMad asks about first-run setup, say `bmad` and follow it. Your personal state stays on your machine and is git-ignored.
 
 ## Where things live
 

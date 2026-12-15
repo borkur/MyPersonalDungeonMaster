@@ -18,14 +18,14 @@ An LLM-driven Dungeon Master for real tabletop RPG groups, whether they sit arou
 
 ## Read the brainstorm
 
-All of it lives in [`_bmad-output/brainstorm-ai-dungeon-master/`](_bmad-output/brainstorm-ai-dungeon-master/):
+All of it lives in [`_bmad-output/initiative-my-personal-dungeon-master/brainstorm-ai-dungeon-master/`](_bmad-output/initiative-my-personal-dungeon-master/brainstorm-ai-dungeon-master/):
 
 | File | What it is |
 |---|---|
-| [`pitch.html`](_bmad-output/brainstorm-ai-dungeon-master/pitch.html) | One-page pitch. Start here. |
-| [`brainstorm-ai-dungeon-master.md`](_bmad-output/brainstorm-ai-dungeon-master/brainstorm-ai-dungeon-master.md) | Intent doc: the decisions, the v1 scope, the open questions. |
-| [`brainstorm.html`](_bmad-output/brainstorm-ai-dungeon-master/brainstorm.html) | Illustrated keepsake of the whole session. |
-| [`ideas.md`](_bmad-output/brainstorm-ai-dungeon-master/ideas.md) | The raw session log (about 100 ideas, in time order). |
+| [`pitch.html`](_bmad-output/initiative-my-personal-dungeon-master/brainstorm-ai-dungeon-master/pitch.html) | One-page pitch. Start here. |
+| [`brainstorm-ai-dungeon-master.md`](_bmad-output/initiative-my-personal-dungeon-master/brainstorm-ai-dungeon-master/brainstorm-ai-dungeon-master.md) | Intent doc: the decisions, the v1 scope, the open questions. |
+| [`brainstorm.html`](_bmad-output/initiative-my-personal-dungeon-master/brainstorm-ai-dungeon-master/brainstorm.html) | Illustrated keepsake of the whole session. |
+| [`ideas.md`](_bmad-output/initiative-my-personal-dungeon-master/brainstorm-ai-dungeon-master/ideas.md) | The raw session log (about 100 ideas, in time order). |
 
 The `.html` files are self-contained. Download them and open them in a browser, since GitHub shows the source and not the rendered page.
 
