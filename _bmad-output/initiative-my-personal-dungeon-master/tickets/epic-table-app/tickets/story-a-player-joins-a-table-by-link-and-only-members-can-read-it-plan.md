@@ -3,7 +3,7 @@ title: 'A player joins a table by link and only members can read it'
 type: feature
 ticket: '2'
 created: '2026-12-16'
-status: built
+status: done
 baseline_revision: 'b3952169ea2ca51481867f07dc75d4f8d2e5679e'
 route: full
 route_source: pinned

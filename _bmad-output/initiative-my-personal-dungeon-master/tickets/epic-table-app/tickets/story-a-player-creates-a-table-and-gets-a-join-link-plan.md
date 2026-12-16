@@ -3,7 +3,7 @@ title: 'A player creates a table and gets a join link'
 type: feature
 ticket: '1'
 created: '2026-12-15'
-status: built
+status: done
 baseline_revision: 'b05cc01715569c1ba9b406ea995f0c334b36a7c5'
 route: full
 route_source: pinned
