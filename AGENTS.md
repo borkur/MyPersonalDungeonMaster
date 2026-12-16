@@ -19,3 +19,4 @@ A Dungeon Master for the rest of us. Stack: a Python DM service (`services/dm/`)
 - Web app: React, TypeScript, Vite in `apps/web/`. Install `cd apps/web && npm install`; test `npm test`; build `npm run build`; run `cp .env.example .env` (fill in `VITE_SUPABASE_ANON_KEY` from `supabase status -o env`) then `npm run dev` (http://localhost:5173, which must equal the DM service `PUBLIC_BASE_URL` for CORS). Installable PWA: `npm run build && npm run preview`. Image: `docker build -t web --build-arg VITE_DM_URL=... --build-arg VITE_SUPABASE_URL=... --build-arg VITE_SUPABASE_ANON_KEY=... apps/web`, then `docker run -p 8080:8080 web` (nginx, SPA fallback, `PORT` env).
 
 <!-- /bmad:context -->
+- Hosting: Cloud Run runbook and deploy script in `deploy/README.md`.

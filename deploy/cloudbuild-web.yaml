@@ -1,0 +1,17 @@
+# Builds and pushes the web image. Submitted by deploy.sh with the substitutions below.
+# Only the public anon key is passed; the service-role key never reaches the web build.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_IMAGE}
+      - --build-arg
+      - VITE_DM_URL=${_VITE_DM_URL}
+      - --build-arg
+      - VITE_SUPABASE_URL=${_VITE_SUPABASE_URL}
+      - --build-arg
+      - VITE_SUPABASE_ANON_KEY=${_VITE_SUPABASE_ANON_KEY}
+      - .
+images:
+  - ${_IMAGE}

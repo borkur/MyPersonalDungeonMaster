@@ -225,3 +225,6 @@ __marimo__/
 node_modules/
 apps/web/dist/
 apps/web/*.tsbuildinfo
+
+# Deploy inputs
+deploy/.env

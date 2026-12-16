@@ -1,0 +1,6 @@
+# Keep local files, including keys, out of the source deploy upload.
+.env
+.env.*
+.venv
+__pycache__
+.pytest_cache
