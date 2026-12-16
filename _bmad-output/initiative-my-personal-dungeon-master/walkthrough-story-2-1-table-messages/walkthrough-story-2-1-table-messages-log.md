@@ -92,3 +92,4 @@ Session: unavailable · Timestamp: 2026-12-16
 
 - Action: drew the ordered checks a request to either endpoint passes and the error each failure returns.
 - Evidence: draw-endpoint-checks.html in this folder.
+- Result: user chose to defer both; added to deferred-work.md.

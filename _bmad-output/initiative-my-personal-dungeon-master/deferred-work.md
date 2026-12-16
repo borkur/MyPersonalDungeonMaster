@@ -14,3 +14,8 @@
 ## Deferred from: code review of story-members-type-to-the-table-and-hand-the-turn-to-the-dm-plan (2026-12-16)
 
 - Realtime publication membership (`message`, `game_table` in `supabase_realtime`) has no automated test [supabase/migrations/20261216200000_messages_and_dm_turn.sql:80]. Deferred by the user's choice: the manual two-profile drive showed live messages and the notice working, and an automated check needs a websocket client dependency or a direct database connection. If either line were dropped, live updates would stop silently while every test passes.
+
+## Deferred from: walkthrough of story 2.1 (2026-12-16)
+
+- The DM service has no rate limiting. Any junk bearer token costs one blocking Supabase Auth call per request, and any member can post or press the DM's turn without limit [services/dm/src/dm/main.py]. Pre-existing pattern on every endpoint; tolerable for a hobby app, revisit before the app is public.
+- `SupabaseTokenVerifier.verify` calls `res.json().get("id")` unguarded [services/dm/src/dm/tables.py:168]. A 200 from Supabase Auth with a non-JSON body would raise, and the catch-all 500 response carries no CORS headers, so the browser reports a network error. Pre-existing code; map `ValueError` to `StorageError` (503) when next touching the verifier.
