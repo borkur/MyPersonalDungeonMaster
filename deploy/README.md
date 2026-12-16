@@ -42,13 +42,15 @@ If a variable is missing the script stops before any command and names each one.
 
 ## The script does
 
-1. Deploys the DM service (`gcloud run deploy --source services/dm`, unauthenticated) with the Supabase variables and a placeholder `PUBLIC_BASE_URL` (the existing web origin on a re-run). This first source deploy also creates the `cloud-run-source-deploy` Artifact Registry repository that step 3 pushes the web image to.
+1. Deploys the DM service (`gcloud run deploy --source services/dm`, unauthenticated) with the Supabase variables and a placeholder `PUBLIC_BASE_URL` (the existing web origin on a re-run) and `CORS_ORIGINS` set to the web service's other Cloud Run address. This first source deploy also creates the `cloud-run-source-deploy` Artifact Registry repository that step 3 pushes the web image to.
 2. Reads the DM service URL.
 3. Builds the web image with Cloud Build (`deploy/cloudbuild-web.yaml`), passing `VITE_DM_URL`, `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. The service-role key is never passed to the web build.
 4. Deploys the web service from that image (unauthenticated, since players have no Google accounts).
 5. Reads the web URL.
 6. Updates the DM service so `PUBLIC_BASE_URL` equals the web origin (needed for CORS and join links).
 7. Prints both URLs.
+
+Cloud Run gives each service two addresses, for example `web-<hash>-uc.a.run.app` and `web-<project number>.us-central1.run.app`. The DM service allows both for the web app, so either works.
 
 ## Phone check (you do)
 

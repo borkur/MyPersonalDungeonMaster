@@ -110,6 +110,7 @@ def create_app(
     store: TableStore | None = None,
     verifier: TokenVerifier | None = None,
     public_base_url: str | None = None,
+    extra_origins: tuple[str, ...] = (),
 ) -> FastAPI:
     if store is None or verifier is None or public_base_url is None:
         settings = Settings.from_env()
@@ -120,11 +121,14 @@ def create_app(
             settings.supabase_url, settings.supabase_anon_key
         )
         public_base_url = public_base_url or settings.public_base_url
+        extra_origins = extra_origins or settings.cors_origins
 
     app = FastAPI(title="DM service")
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[web_origin(public_base_url)],
+        allow_origins=list(
+            dict.fromkeys([web_origin(public_base_url), *map(web_origin, extra_origins)])
+        ),
         allow_methods=["POST", "GET"],
         allow_headers=["Authorization", "Content-Type"],
     )

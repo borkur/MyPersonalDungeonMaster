@@ -14,6 +14,8 @@ class Settings:
     supabase_service_role_key: str
     supabase_anon_key: str
     public_base_url: str
+    # Extra browser origins allowed besides the one in public_base_url. Optional.
+    cors_origins: tuple[str, ...] = ()
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -29,4 +31,7 @@ class Settings:
             raise ConfigError("missing environment variables: " + ", ".join(missing))
         values["public_base_url"] = values["public_base_url"].rstrip("/")
         values["supabase_url"] = values["supabase_url"].rstrip("/")
-        return cls(**values)
+        extra = tuple(
+            o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()
+        )
+        return cls(**values, cors_origins=extra)

@@ -58,6 +58,17 @@ need_url() {
 common=(--project "$GCP_PROJECT" --region "$GCP_REGION")
 image="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/cloud-run-source-deploy/${WEB_SERVICE}"
 
+# Cloud Run serves each service at two addresses. The web app can be opened at either, so the
+# DM service must allow both origins: PUBLIC_BASE_URL (as gcloud reports it) and the
+# project-number form, https://<service>-<project number>.<region>.run.app.
+if [[ -n "$DRY_RUN" ]]; then
+  project_number="PROJECTNUMBER"
+else
+  project_number="$(gcloud projects describe "$GCP_PROJECT" --format='value(projectNumber)')"
+fi
+[[ -n "$project_number" ]] || { echo "Could not read the project number; stopping." >&2; exit 1; }
+cors_origins="https://${WEB_SERVICE}-${project_number}.${GCP_REGION}.run.app"
+
 # On a re-run the web service already exists: keep its origin so CORS and join links stay valid.
 existing_web_url=""
 if [[ -z "$DRY_RUN" ]]; then
@@ -69,7 +80,7 @@ initial_base_url="${existing_web_url:-https://placeholder.invalid}"
 echo "== 1. Deploy the DM service (PUBLIC_BASE_URL: $initial_base_url)"
 run gcloud run deploy "$DM_SERVICE" "${common[@]}" --source "$root/services/dm" \
   --allow-unauthenticated \
-  --set-env-vars "SUPABASE_URL=${SUPABASE_URL},SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY},SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY},PUBLIC_BASE_URL=${initial_base_url}"
+  --set-env-vars "SUPABASE_URL=${SUPABASE_URL},SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY},SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY},PUBLIC_BASE_URL=${initial_base_url},CORS_ORIGINS=${cors_origins}"
 dm_url="$(service_url "$DM_SERVICE")"
 need_url DM "$dm_url"
 echo "DM URL: $dm_url"
@@ -87,7 +98,7 @@ echo "Web URL: $web_url"
 
 echo "== 4. Point the DM service at the web origin"
 run gcloud run services update "$DM_SERVICE" "${common[@]}" \
-  --update-env-vars "PUBLIC_BASE_URL=${web_url}"
+  --update-env-vars "PUBLIC_BASE_URL=${web_url},CORS_ORIGINS=${cors_origins}"
 
 echo
 echo "DM service:  $dm_url"

@@ -189,3 +189,38 @@ def test_cors_header_is_on_real_responses_for_the_web_origin():
     assert rejected.headers["access-control-allow-origin"] == "https://dm.example"
     other = c.post("/tables", json={"name": "T"}, headers={**AUTH, "Origin": "https://evil.example"})
     assert "access-control-allow-origin" not in other.headers
+
+
+def test_cors_extra_origins_are_allowed_too():
+    app = create_app(
+        FakeStore(),
+        FakeVerifier(),
+        "https://dm.example/",
+        extra_origins=("https://alt.example/app", "HTTPS://Third.Example:443"),
+    )
+    c = TestClient(app, raise_server_exceptions=False)
+    headers = {
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "authorization,content-type",
+    }
+    for origin in ("https://dm.example", "https://alt.example", "https://third.example"):
+        r = c.options("/tables", headers={**headers, "Origin": origin})
+        assert r.status_code == 200 and r.headers["access-control-allow-origin"] == origin
+    bad = c.options("/tables", headers={**headers, "Origin": "https://evil.example"})
+    assert bad.status_code == 400
+
+
+def test_settings_read_cors_origins_from_the_environment(monkeypatch):
+    from dm.config import Settings
+
+    for k, v in {
+        "SUPABASE_URL": "http://s",
+        "SUPABASE_SERVICE_ROLE_KEY": "svc",
+        "SUPABASE_ANON_KEY": "anon",
+        "PUBLIC_BASE_URL": "https://web.example",
+    }.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
+    assert Settings.from_env().cors_origins == ()
+    monkeypatch.setenv("CORS_ORIGINS", " https://a.example , ,https://b.example ")
+    assert Settings.from_env().cors_origins == ("https://a.example", "https://b.example")
