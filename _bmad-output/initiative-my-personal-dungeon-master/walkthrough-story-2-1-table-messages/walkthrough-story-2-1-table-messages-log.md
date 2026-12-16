@@ -85,3 +85,10 @@ Session: unavailable · Timestamp: 2026-12-16
 - Action: fresh subagent asked whether the endpoints' error handling and trust boundary are sound.
 - Result: trust boundary sound (user id only from the verified token; same 403 for non-member, unknown and malformed ids; no message text in logs). Findings: (a) no rate limiting, and any junk bearer token costs one Auth call; pre-existing pattern on every endpoint, open and not fixed; (b) a non-JSON 200 from Auth would give a 500 without CORS headers (tables.py:168, `res.json()` in SupabaseTokenVerifier, pre-existing code); open, not fixed; (c) lone surrogate in the body: checked, pydantic already rejects it with 422, so not real.
 - Open: whether to defer (a) and (b) to deferred-work.md.
+
+## 12 — block 4 DM service — draw
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Action: drew the ordered checks a request to either endpoint passes and the error each failure returns.
+- Evidence: draw-endpoint-checks.html in this folder.
