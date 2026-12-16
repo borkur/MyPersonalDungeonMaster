@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -105,6 +106,12 @@ def create_app(
         public_base_url = public_base_url or settings.public_base_url
 
     app = FastAPI(title="DM service")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[public_base_url.rstrip("/")],
+        allow_methods=["POST", "GET"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
 
     @app.exception_handler(RequestValidationError)
     async def _validation(_: Request, exc: RequestValidationError):

@@ -1,0 +1,57 @@
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+export class NetworkError extends Error {
+  constructor() {
+    super('Could not reach the service. Try again.')
+  }
+}
+
+export interface CreatedTable {
+  table_id: string
+  name: string
+  join_link: string
+}
+
+const baseUrl = () => (import.meta.env.VITE_DM_URL as string).replace(/\/$/, '')
+
+async function request<T>(path: string, token: string, body: unknown): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(`${baseUrl()}${path}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    throw new NetworkError()
+  }
+  let data: any = null
+  try {
+    data = await res.json()
+  } catch {
+    // non-JSON body; handled below
+  }
+  if (!res.ok) {
+    const err = data?.error
+    throw new ApiError(res.status, err?.code ?? 'http_error', err?.message ?? 'The request failed.')
+  }
+  return data as T
+}
+
+export function createTable(name: string, token: string): Promise<CreatedTable> {
+  return request<CreatedTable>('/tables', token, { name })
+}
+
+export function joinTable(tableId: string, displayName: string, token: string): Promise<void> {
+  return request<void>(`/tables/${encodeURIComponent(tableId)}/members`, token, {
+    display_name: displayName,
+  })
+}

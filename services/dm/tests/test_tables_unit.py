@@ -140,3 +140,17 @@ def test_join_storage_failure_is_503():
     r = c.post(f"/tables/{TID}/members", json={"display_name": "A"}, headers=AUTH)
     assert r.status_code == 503 and r.json()["error"]["code"] == "storage_unavailable"
     assert "Traceback" not in r.text
+
+
+def test_cors_preflight_allowed_only_for_web_origin():
+    c, _ = client()
+    headers = {
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "authorization,content-type",
+    }
+    ok = c.options("/tables", headers={**headers, "Origin": "https://dm.example"})
+    assert ok.status_code == 200
+    assert ok.headers["access-control-allow-origin"] == "https://dm.example"
+    bad = c.options("/tables", headers={**headers, "Origin": "https://evil.example"})
+    assert bad.status_code == 400
+    assert "access-control-allow-origin" not in bad.headers
