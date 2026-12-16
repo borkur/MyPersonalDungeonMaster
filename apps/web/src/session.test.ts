@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 const getSession = vi.fn()
 const signInAnonymously = vi.fn()
 const eq = vi.fn()
+const order = vi.fn()
 const select = vi.fn(() => ({ eq }))
 const from = vi.fn(() => ({ select }))
 
@@ -70,4 +71,43 @@ test('a members read error rejects', async () => {
   eq.mockResolvedValue({ data: null, error: new Error('x') })
   const { listMembers } = await load()
   await expect(listMembers('t1')).rejects.toThrow('Could not load the members list')
+})
+
+test('findMyTable returns null and never signs in when there is no session', async () => {
+  getSession.mockResolvedValue({ data: { session: null }, error: null })
+  const { findMyTable } = await load()
+  expect(await findMyTable()).toBeNull()
+  expect(signInAnonymously).not.toHaveBeenCalled()
+  expect(from).not.toHaveBeenCalled()
+})
+
+test('findMyTable reads the member row for the stored session user', async () => {
+  getSession.mockResolvedValue({ data: { session: { user: { id: 'u1' } } }, error: null })
+  eq.mockReturnValue({ order })
+  order.mockResolvedValue({
+    data: [{ game_table_id: 't1', game_table: { id: 't1', name: "Dragon's Rest" } }],
+    error: null,
+  })
+  const { findMyTable } = await load()
+  expect(await findMyTable()).toEqual({ id: 't1', name: "Dragon's Rest" })
+  expect(from).toHaveBeenCalledWith('member')
+  expect(eq).toHaveBeenCalledWith('user_id', 'u1')
+  expect(order).toHaveBeenCalledWith('created_at', { ascending: true })
+  expect(signInAnonymously).not.toHaveBeenCalled()
+})
+
+test('findMyTable returns null for a session with no membership', async () => {
+  getSession.mockResolvedValue({ data: { session: { user: { id: 'u1' } } }, error: null })
+  eq.mockReturnValue({ order })
+  order.mockResolvedValue({ data: [], error: null })
+  const { findMyTable } = await load()
+  expect(await findMyTable()).toBeNull()
+})
+
+test('findMyTable throws when the read fails', async () => {
+  getSession.mockResolvedValue({ data: { session: { user: { id: 'u1' } } }, error: null })
+  eq.mockReturnValue({ order })
+  order.mockResolvedValue({ data: null, error: new Error('x') })
+  const { findMyTable } = await load()
+  await expect(findMyTable()).rejects.toThrow('Could not load your table')
 })

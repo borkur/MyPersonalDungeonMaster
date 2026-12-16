@@ -64,3 +64,4 @@ Verify: On the hosted site, open it on a phone, create a table, install the app 
 - Risk: medium — the first hosted deploy touches billing, secrets and public URLs. Check beyond the criteria: the repository holds no service-role key and the hosted web build holds only the anon key.
 - Open question: Which Google Cloud project and region should hold the services? Owner: Borkur.
 - Deferred from story 4's review: a separate `CORS_ORIGINS` setting if the web app gets several origins, and a CORS test on 500 responses.
+- Story 3's web image bakes VITE_* in as build args and builds with empty values without complaint; pass all three, or add a build-time check.

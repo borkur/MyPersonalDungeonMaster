@@ -136,8 +136,62 @@ function JoinScreen({ tableId, deps }: { tableId: string; deps: Deps }) {
   )
 }
 
+type RootState =
+  | { kind: 'loading' }
+  | { kind: 'create' }
+  | { kind: 'table'; name: string; members: string[] }
+  | { kind: 'error'; message: string }
+
+function RootScreen({ deps }: { deps: Deps }) {
+  const [state, setState] = useState<RootState>({ kind: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    setState({ kind: 'loading' })
+    ;(async () => {
+      try {
+        const table = await deps.findMyTable()
+        if (!table) return cancelled || setState({ kind: 'create' })
+        const members = await deps.listMembers(table.id)
+        if (!cancelled) setState({ kind: 'table', name: table.name, members })
+      } catch (e) {
+        if (!cancelled) setState({ kind: 'error', message: errorMessage(e) })
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [deps, attempt])
+
+  if (state.kind === 'create') return <CreateScreen deps={deps} />
+  return (
+    <main>
+      {state.kind === 'loading' && <p>Loading your table...</p>}
+      {state.kind === 'error' && (
+        <>
+          <p role="alert">{state.message}</p>
+          <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+            Retry
+          </button>
+        </>
+      )}
+      {state.kind === 'table' && (
+        <>
+          <h1>{state.name}</h1>
+          <ul aria-label="Members">
+            {state.members.map((m, i) => (
+              <li key={i}>{m || '(unnamed)'}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </main>
+  )
+}
+
 export function App({ deps, path }: { deps: Deps; path?: string }) {
   const current = path ?? window.location.pathname
   const match = current.match(/^\/join\/([^/]+)\/?$/)
-  return match ? <JoinScreen tableId={decodeURIComponent(match[1])} deps={deps} /> : <CreateScreen deps={deps} />
+  return match ? <JoinScreen tableId={decodeURIComponent(match[1])} deps={deps} /> : <RootScreen deps={deps} />
 }

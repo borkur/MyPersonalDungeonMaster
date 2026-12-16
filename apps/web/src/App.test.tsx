@@ -15,6 +15,7 @@ function makeDeps(over: Partial<Deps> = {}): Deps {
     }),
     joinTable: vi.fn().mockResolvedValue(undefined),
     listMembers: vi.fn().mockResolvedValue(['Borkur', 'Ayla']),
+    findMyTable: vi.fn().mockResolvedValue(null),
     ...over,
   }
 }
@@ -23,7 +24,7 @@ describe('create', () => {
   it('E01-REQ-02 shows the join link after creating', async () => {
     const deps = makeDeps()
     render(<App deps={deps} path="/" />)
-    await userEvent.type(screen.getByLabelText('Table name'), "Dragon's Rest")
+    await userEvent.type((await screen.findByLabelText('Table name')), "Dragon's Rest")
     await userEvent.click(screen.getByRole('button', { name: 'Create table' }))
     expect(await screen.findByText('http://localhost:5173/join/t1')).toBeInTheDocument()
     expect(deps.createTable).toHaveBeenCalledWith("Dragon's Rest")
@@ -37,13 +38,13 @@ describe('create', () => {
         .mockResolvedValueOnce({ table_id: 't2', name: 'B', join_link: 'http://localhost:5173/join/t2' }),
     })
     render(<App deps={deps} path="/" />)
-    await userEvent.type(screen.getByLabelText('Table name'), 'A')
+    await userEvent.type((await screen.findByLabelText('Table name')), 'A')
     await userEvent.click(screen.getByRole('button', { name: 'Create table' }))
     await userEvent.type(await screen.findByLabelText('Display name'), 'Ayla')
     await userEvent.click(screen.getByRole('button', { name: 'Join' }))
     expect(await screen.findByText('Borkur')).toBeInTheDocument()
-    await userEvent.clear(screen.getByLabelText('Table name'))
-    await userEvent.type(screen.getByLabelText('Table name'), 'B')
+    await userEvent.clear((await screen.findByLabelText('Table name')))
+    await userEvent.type((await screen.findByLabelText('Table name')), 'B')
     await userEvent.click(screen.getByRole('button', { name: 'Create table' }))
     expect(await screen.findByText('http://localhost:5173/join/t2')).toBeInTheDocument()
     expect(screen.queryByText('Borkur')).not.toBeInTheDocument()
@@ -55,7 +56,7 @@ describe('create', () => {
       createTable: vi.fn().mockRejectedValue(new ApiError(503, 'storage_unavailable', 'Storage is unavailable.')),
     })
     render(<App deps={deps} path="/" />)
-    await userEvent.type(screen.getByLabelText('Table name'), 'x')
+    await userEvent.type((await screen.findByLabelText('Table name')), 'x')
     await userEvent.click(screen.getByRole('button', { name: 'Create table' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Storage is unavailable.')
     expect(screen.queryByText(/Share this link/)).not.toBeInTheDocument()
@@ -156,5 +157,46 @@ describe('gaps found in review', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Join' }))
     await screen.findByRole('alert')
     expect(screen.getByRole('button', { name: 'Join' })).toBeDisabled()
+  })
+})
+
+describe('root restore', () => {
+  it('E01-REQ-07 shows the table name and every member', async () => {
+    const deps = makeDeps({ findMyTable: vi.fn().mockResolvedValue({ id: 't1', name: "Dragon's Rest" }) })
+    render(<App deps={deps} path="/" />)
+    expect(await screen.findByRole('heading', { name: "Dragon's Rest" })).toBeInTheDocument()
+    expect(screen.getByText('Borkur')).toBeInTheDocument()
+    expect(screen.getByText('Ayla')).toBeInTheDocument()
+    expect(deps.listMembers).toHaveBeenCalledWith('t1')
+    expect(deps.ensureSession).not.toHaveBeenCalled()
+  })
+
+  it('E01-REQ-07 shows the create screen when there is no table', async () => {
+    render(<App deps={makeDeps()} path="/" />)
+    expect(await screen.findByRole('heading', { name: 'Create a table' })).toBeInTheDocument()
+  })
+
+  it('E01-REQ-07 shows an error and retry repeats the lookup', async () => {
+    const findMyTable = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Could not load your table.'))
+      .mockResolvedValueOnce({ id: 't1', name: "Dragon's Rest" })
+    render(<App deps={makeDeps({ findMyTable })} path="/" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load your table.')
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('heading', { name: "Dragon's Rest" })).toBeInTheDocument()
+    expect(findMyTable).toHaveBeenCalledTimes(2)
+  })
+
+  it('E01-REQ-07 a members read failure shows an error with retry', async () => {
+    const listMembers = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Could not load the members list.'))
+      .mockResolvedValueOnce(['Borkur'])
+    const deps = makeDeps({ findMyTable: vi.fn().mockResolvedValue({ id: 't1', name: 'T' }), listMembers })
+    render(<App deps={deps} path="/" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('members list')
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Borkur')).toBeInTheDocument()
   })
 })

@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
 vi.mock('./api', () => ({ createTable: vi.fn(), joinTable: vi.fn() }))
-vi.mock('./session', () => ({ getAccessToken: vi.fn(), listMembers: vi.fn() }))
+vi.mock('./session', () => ({ getAccessToken: vi.fn(), listMembers: vi.fn(), findMyTable: vi.fn() }))
 
 import * as api from './api'
 import * as session from './session'
@@ -30,4 +30,9 @@ test('ensureSession fetches a token', async () => {
 test('listMembers reads through the session module', async () => {
   vi.mocked(session.listMembers).mockResolvedValue(['A'])
   expect(await liveDeps.listMembers('t1')).toEqual(['A'])
+})
+
+test('findMyTable reads through the session module', async () => {
+  vi.mocked(session.findMyTable).mockResolvedValue({ id: 't1', name: 'T' })
+  expect(await liveDeps.findMyTable()).toEqual({ id: 't1', name: 'T' })
 })

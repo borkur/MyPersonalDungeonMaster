@@ -6,6 +6,7 @@ export interface Deps {
   createTable(name: string): Promise<api.CreatedTable>
   joinTable(tableId: string, displayName: string): Promise<void>
   listMembers(tableId: string): Promise<string[]>
+  findMyTable(): Promise<session.MyTable | null>
 }
 
 export const liveDeps: Deps = {
@@ -15,4 +16,5 @@ export const liveDeps: Deps = {
   createTable: async (name) => api.createTable(name, await session.getAccessToken()),
   joinTable: async (id, name) => api.joinTable(id, name, await session.getAccessToken()),
   listMembers: session.listMembers,
+  findMyTable: session.findMyTable,
 }
