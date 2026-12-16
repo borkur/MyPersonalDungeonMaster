@@ -63,3 +63,17 @@ Session: unavailable · Timestamp: 2026-12-16
 - Action: bmad-code-review of the migration (four lenses), triaged: 3 patch, 1 decision, 17 rejected.
 - Result: fixed all three patches. Added integration tests for cross-table isolation (post, dm-turn, read, unknown table), 2000/2001 bounds as a real member, and the database refusing blank bodies; added `btrim(body) <> ''` to the check. Full suite: 49 pass with local Supabase. Decision: Realtime publication test deferred by the user, because the manual drive covered it (deferred-work.md).
 - Evidence: plan `## Code Review`; services/dm/tests/test_integration.py; migration line 10. Supabase stopped, rest-version v17.1.
+
+## 9 — block 3 database — done
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Result: user accepted block 3 after the test move and the formal review fixes (commit e45dc5e).
+
+## 10 — block 4 DM service — test
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Action: ran the DM service against local Supabase and called both endpoints with curl as two anonymous users.
+- Result: member post 201 (injection text stored verbatim, scope table); no token and bad token 401; non-member, unknown table and malformed id all 403 not_a_member; blank, 2001 characters and NUL all 422; dm-turn member 200, repeat 200, non-member 403. One row stored. The service log has the table id and scope but none of the message text.
+- Not tested: storage outage giving 503 (covered by a unit test only). Services stopped, rest-version v17.1.

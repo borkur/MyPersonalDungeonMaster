@@ -1,11 +1,11 @@
 # Walkthrough: story 2.1, members type to the table and hand the turn to the DM
 
-Target: commit `cf2a817` (local, not pushed). Current block: 3.
+Target: commit `cf2a817` (local, not pushed). Current block: 4.
 
 - [x] **1. Intent** (changed in review: two fixes to the live read path)
 - [x] **2. Broad strokes**
-- [ ] **3. The database: messages, scope and the DM's turn** (current)
-- [ ] **4. The DM service endpoints**
+- [x] **3. The database: messages, scope and the DM's turn** (changed in review: blank-body check, three tests)
+- [ ] **4. The DM service endpoints** (current)
 - [ ] **5. The web table view and live updates**
 - [ ] **6. Periphery**
 
