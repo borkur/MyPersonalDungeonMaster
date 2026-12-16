@@ -78,7 +78,7 @@ A group of 3-4 players installs the web app, joins the same table by link, and f
 - Assumption: v1 has no hard member cap; 3-4 players is the target.
 - Decision: 2026-12-15 — v1 restores membership on the same device only. Clearing browser data or using another device creates a new member, and the owner sorts it out by hand. Recovery arrives with accounts.
 - Parked: OKR-1 measurement clause — the owner measures OKR-1 by asking the group after a session (initiative decision, 2026-12-15), so no requirement here records it.
-- Decision: 2026-12-16 — a table's join link can be revoked, and a table can be closed to new guests. Owner's decision. No requirement or story covers it yet; it is not part of this epic's stories 1 to 5.
+- Decision: 2026-12-16 — a table's join link can be revoked, and a table can be closed to new guests. Owner's decision. Moved to epic-table-channels the same day, since the app has no screen yet to manage links; it is not part of this epic's stories 1 to 5.
 - Decision: 2026-12-16 — story 2 is cut to the service and database half of joining, and the web screens move to a new story 4, built after story 2 and before story 3. Reason: story 1 built no web app, so story 2's two-device check had no screens to run on.
 - Decision: 2026-12-16 — story 3 is split in two. Story 3 builds the installable app and the reopen screen and is checked locally; new story 5 hosts the web app, the DM service and Supabase on Google Cloud and is checked on a phone. Reason: the build is checkable without the owner's cloud accounts, and the hosting steps need a person.
 - Decision: 2026-12-16 — hosting is Cloud Run for the web app (nginx container) and the DM service, plus a hosted Supabase project. On reopen the member goes straight to their one table.

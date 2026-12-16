@@ -51,3 +51,8 @@ Players type actions into a shared area, whisper privately, and answer the DM's 
 ## References
 
 - parent — `_bmad-output/initiative-my-personal-dungeon-master/initiative-my-personal-dungeon-master.md`, section Capabilities (CAP-2)
+
+## Notes
+
+- Decision: 2026-12-16 — this epic takes on managing a table's join link: a member can revoke the link, and a table can be closed to new guests. Owner's decision, moved here from epic-table-app because the app has no screen yet to manage links and this epic adds the shared table screen. Slice it as a story when this epic is refined; epic-table-app has no requirement for it.
+
