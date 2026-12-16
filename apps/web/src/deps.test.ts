@@ -1,0 +1,33 @@
+import { beforeEach, expect, test, vi } from 'vitest'
+
+vi.mock('./api', () => ({ createTable: vi.fn(), joinTable: vi.fn() }))
+vi.mock('./session', () => ({ getAccessToken: vi.fn(), listMembers: vi.fn() }))
+
+import * as api from './api'
+import * as session from './session'
+import { liveDeps } from './deps'
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.mocked(session.getAccessToken).mockResolvedValue('tok')
+})
+
+test('joinTable passes table id, name and the token in the right order', async () => {
+  await liveDeps.joinTable('t1', 'Ayla')
+  expect(api.joinTable).toHaveBeenCalledWith('t1', 'Ayla', 'tok')
+})
+
+test('createTable passes the name and the token', async () => {
+  await liveDeps.createTable('Dragon')
+  expect(api.createTable).toHaveBeenCalledWith('Dragon', 'tok')
+})
+
+test('ensureSession fetches a token', async () => {
+  await liveDeps.ensureSession()
+  expect(session.getAccessToken).toHaveBeenCalledTimes(1)
+})
+
+test('listMembers reads through the session module', async () => {
+  vi.mocked(session.listMembers).mockResolvedValue(['A'])
+  expect(await liveDeps.listMembers('t1')).toEqual(['A'])
+})

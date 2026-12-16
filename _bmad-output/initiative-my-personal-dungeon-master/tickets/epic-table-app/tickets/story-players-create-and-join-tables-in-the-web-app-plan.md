@@ -115,3 +115,24 @@ Quick review, one pass. 2 patched, 8 rejected.
 
 **Manual checks:**
 - Start local Supabase (Docker), the DM service and `npm run dev`. In two browser profiles create a table in one, open the link in the other, enter a name and see both members. Open a link with a made-up table id and see the error. Docker is not running in this session, so this check is left to the owner.
+
+## Code Review
+
+### 2026-12-16 — block 3 (api.ts, session.ts, deps.ts): 0 decision-needed, 2 patch, 0 defer, 17 rejected
+
+- [x] [Review][Patch] The transport, session and wiring layers have no tests, so a changed path, header, error mapping, sign-in reuse or swapped `joinTable` arguments would pass the suite [apps/web/src/api.ts, apps/web/src/session.ts, apps/web/src/deps.ts]
+- [x] [Review][Patch] `fetchAccessToken` ignores a `getSession()` error and falls through to anonymous sign-in, which can orphan the player's identity and memberships [apps/web/src/session.ts:25]
+
+**Rejected**
+- 2xx with an empty or non-JSON body: false, the service always returns JSON on success.
+- Non-JSON or unexpected error body gives generic `http_error`: low, intended fallback; the service's 422 handler already uses the error shape.
+- Unset `VITE_*` gives a raw `TypeError`: low, developer-only misconfiguration documented in `.env.example`.
+- No fetch timeout: low, the user can reload; adds complexity.
+- Error classes lack `this.name` or prototype fix: false, `instanceof` works at this target and in the tests.
+- No retry on a stale token or 401: low, `supabase-js` refreshes; recovery belongs to story 3.
+- Untyped client and `any`: low, no defect shown.
+- No name validation in `api.ts`: false, `App.tsx` validates before calling.
+- Unordered members list: low, cosmetic.
+- `listMembers` without a session: false, join and create always fetch a token first.
+- Not-a-member looks like an empty table: low, the caller is always a member after joining.
+- No CORS test: false, `test_cors_preflight_allowed_only_for_web_origin` exists.

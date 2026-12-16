@@ -22,7 +22,8 @@ export function getAccessToken(): Promise<string> {
 
 async function fetchAccessToken(): Promise<string> {
   const sb = supabase()
-  const { data } = await sb.auth.getSession()
+  const { data, error: readError } = await sb.auth.getSession()
+  if (readError) throw new Error('Could not read the session. Try again.')
   if (data.session) return data.session.access_token
   const { data: signedIn, error } = await sb.auth.signInAnonymously()
   if (error || !signedIn.session) throw new Error('Could not start a session. Try again.')
