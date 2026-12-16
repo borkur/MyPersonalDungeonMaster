@@ -1,6 +1,6 @@
 # Walkthrough: story 1.4, players create and join tables in the web app
 
-Target: commits `95e3abf..b53e9f0` on `main` (pushed). Current block: 7.
+Target: commits `95e3abf..b53e9f0` on `main` (pushed). All blocks done.
 
 - [x] **1. Intent**
 - [x] **2. Broad strokes**
@@ -8,7 +8,7 @@ Target: commits `95e3abf..b53e9f0` on `main` (pushed). Current block: 7.
 - [x] **4. Slice: the two screens**
 - [x] **5. Slice: CORS on the DM service**
 - [x] **6. Slice: tests**
-- [ ] **7. Periphery** — current
+- [x] **7. Periphery**
 
 ## 1. Intent
 

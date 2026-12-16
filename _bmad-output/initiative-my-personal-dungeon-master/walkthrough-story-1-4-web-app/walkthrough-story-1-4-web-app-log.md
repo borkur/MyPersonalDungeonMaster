@@ -90,3 +90,9 @@ Session: unavailable · Timestamp: 2026-12-16
 Session: unavailable · Timestamp: 2026-12-16
 
 - Result: second opinion found gaps: session gating, name bounds, Join disabled after invalid link, real POST carrying the CORS header. Added 7 web test cases and 1 Python test (web 31 passed, Python 19 passed 6 skipped). Mutation check: removing the session gate fails 2 tests; widening the create bound fails 1. Remaining gaps accepted: joinTable Authorization assertion, listMembers rejecting after a successful join, deps wiring tests. User marked block 6 done.
+
+## 14. Block 7 (periphery) done; walkthrough complete
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Result: periphery accepted. Pushed a6dfc36 to main. Local `.env` files (demo keys, gitignored) left in place.
