@@ -3,7 +3,7 @@ title: 'Players create and join tables in the web app'
 type: feature
 ticket: '4'
 created: '2026-12-16'
-status: built
+status: done
 baseline_revision: '95e3abff163515e28c764d0f0b93dc2e6d8eca34'
 route: full
 route_source: auto

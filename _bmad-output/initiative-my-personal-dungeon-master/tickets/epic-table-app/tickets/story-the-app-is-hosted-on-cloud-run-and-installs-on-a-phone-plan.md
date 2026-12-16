@@ -3,7 +3,7 @@ title: 'The app is hosted on Cloud Run and installs on a phone'
 type: feature
 ticket: '5'
 created: '2026-12-16'
-status: built
+status: done
 baseline_revision: '3981ad337d8419483e2c860e626cbcc66230c0f8'
 route: full
 route_source: auto

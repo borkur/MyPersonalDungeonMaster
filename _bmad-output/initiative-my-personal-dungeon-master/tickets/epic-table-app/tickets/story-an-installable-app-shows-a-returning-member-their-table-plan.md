@@ -3,7 +3,7 @@ title: 'An installable app shows a returning member their table'
 type: feature
 ticket: '3'
 created: '2026-12-16'
-status: built
+status: done
 baseline_revision: '2eb7493ae71342bdba913b5f5afa38a77e13a693'
 route: full
 route_source: auto
