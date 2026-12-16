@@ -241,3 +241,44 @@ def test_members_and_dm_only_scopes_are_hidden_from_members():
     assert len(stored_messages(table_id)) == 2
     for tok in (a_tok, b_tok):
         assert read_as(tok, f"message?game_table_id=eq.{table_id}") == []
+
+
+def test_a_member_of_another_table_cannot_post_start_or_read_here():
+    c = make_client()
+    table1, a1, _ = table_with_two_members(c)
+    table2, a2, _ = table_with_two_members(c)
+    c.post(f"/tables/{table2}/messages", json={"body": "secret plan"}, headers=bearer(a2))
+    assert turn_flag(table2) is False
+    r = c.post(f"/tables/{table2}/messages", json={"body": "hi"}, headers=bearer(a1))
+    assert r.status_code == 403 and r.json()["error"]["code"] == "not_a_member"
+    assert c.post(f"/tables/{table2}/dm-turn", headers=bearer(a1)).status_code == 403
+    assert turn_flag(table2) is False
+    assert [m["body"] for m in stored_messages(table2)] == ["secret plan"]
+    assert read_as(a1, f"message?game_table_id=eq.{table2}") == []
+    unknown = c.post(f"/tables/{uuid.uuid4()}/messages", json={"body": "hi"}, headers=bearer(a1))
+    assert unknown.status_code == 403 and unknown.json()["error"]["code"] == "not_a_member"
+
+
+def test_message_length_bounds_as_a_real_member():
+    c = make_client()
+    table_id, a_tok, _ = table_with_two_members(c)
+    ok = c.post(f"/tables/{table_id}/messages", json={"body": "x" * 2000}, headers=bearer(a_tok))
+    assert ok.status_code == 201
+    too_long = c.post(f"/tables/{table_id}/messages", json={"body": "x" * 2001}, headers=bearer(a_tok))
+    assert too_long.status_code == 422
+    assert [len(m["body"]) for m in stored_messages(table_id)] == [2000]
+
+
+def test_the_database_refuses_a_blank_body_even_from_the_service_role():
+    c = make_client()
+    table_id, _, _ = table_with_two_members(c)
+    member_id = rest(SERVICE, "member", params={"game_table_id": f"eq.{table_id}"}).json()[0]["id"]
+    for body in ("", "   "):
+        r = rest(
+            SERVICE,
+            "message",
+            method="POST",
+            json={"game_table_id": table_id, "member_id": member_id, "body": body},
+        )
+        assert r.status_code == 400, r.text
+    assert stored_messages(table_id) == []

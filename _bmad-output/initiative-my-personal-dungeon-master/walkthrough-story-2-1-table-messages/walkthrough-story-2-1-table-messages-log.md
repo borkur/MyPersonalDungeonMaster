@@ -55,3 +55,11 @@ Session: unavailable · Timestamp: 2026-12-16
 - Result: 10 integration tests pass. Probes: one read policy (`message_table_scope_read`); `authenticated` has SELECT only, `service_role` full; `message` and `game_table` are in the Realtime publication; an unknown table raises DM403; a 2001-character body is rejected by the check; `start_dm_turn` sets the flag, a following `post_message` clears it and stores the message.
 - Not tested: Realtime delivery under RLS as a rule (only seen working in the manual drive); an update with the flag already false firing no Realtime event.
 - Evidence: services/dm/tests/test_integration.py. Supabase stopped, rest-version restored to v17.1.
+
+## 8 — block 3 database — formal review
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Action: bmad-code-review of the migration (four lenses), triaged: 3 patch, 1 decision, 17 rejected.
+- Result: fixed all three patches. Added integration tests for cross-table isolation (post, dm-turn, read, unknown table), 2000/2001 bounds as a real member, and the database refusing blank bodies; added `btrim(body) <> ''` to the check. Full suite: 49 pass with local Supabase. Decision: Realtime publication test deferred by the user, because the manual drive covered it (deferred-work.md).
+- Evidence: plan `## Code Review`; services/dm/tests/test_integration.py; migration line 10. Supabase stopped, rest-version v17.1.

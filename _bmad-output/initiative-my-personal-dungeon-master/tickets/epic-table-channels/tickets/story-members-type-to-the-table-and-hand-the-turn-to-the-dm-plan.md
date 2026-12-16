@@ -118,3 +118,27 @@ Pass 1. Verdicts: 0 high, 6 medium, 3 low, 11 false or rejected, 1 maybe-false.
 
 **Manual checks (if no CLI):**
 - Run local Supabase, the DM service and the web app (see AGENTS.md). In two browser profiles at one table: a message typed in one appears in the other with no reload and shows after closing and reopening; pressing "DM's turn" shows the notice in both, including after a reopen; sending a message clears it in both.
+
+## Code Review
+
+### 2026-12-16
+
+Code review of the migration (walkthrough block 3): 1 decision-needed, 3 patch, 0 defer, 17 rejected.
+
+- [x] [Review][Defer] Realtime publication membership is untested — the lens found no test that `message` and `game_table` are in `supabase_realtime`, so removing either line would silently stop live updates. Options: (a) integration test opening a Realtime socket as a member, which needs a websocket client dependency and is slow; (b) a test reading `pg_publication_tables`, which needs a direct database connection the suite lacks; (c) leave it to the manual walkthrough and record that. Chosen by the user: (c) — deferred: the manual two-profile drive already showed live messages and the notice working, and both tests add a new dependency or connection.
+- [x] [Review][Patch] Cross-table isolation is untested: a member of table 1 posting or starting the DM's turn on table 2, reading its messages, and posting to an unknown table [services/dm/tests/test_integration.py]
+- [x] [Review][Patch] Database length bounds are untested as a real member: 2000 characters stored, 2001 refused [services/dm/tests/test_integration.py]
+- [x] [Review][Patch] Whitespace-only body passes the database check; add `btrim(body) <> ''` [supabase/migrations/20261216200000_messages_and_dm_turn.sql:10]
+
+Rejected:
+- Check violation has no mapped error, or null body: false — the service validates length, NUL and null before the call.
+- `member_id` not tied to `game_table_id`: low — only service-role code writes it and `post_message` takes the member from the same table; a composite key is more structure than it is worth.
+- Ordering by `created_at` without an `id` tiebreaker: low — microsecond timestamps make a tie vanishingly rare.
+- `member_id` ON DELETE, several member rows, row deleted mid-call: false — removing members is a non-goal, a unique key exists, tables are never deleted.
+- Flag races, always-true return, no role check: false — any end state is valid; any member may start the turn (owner's decision).
+- Realtime exposing the whole `game_table` row, no tests, no rollback: false — Realtime applies the read policy, members already read those columns, tests exist, migrations are forward only.
+- Flag stuck if the service crashes, a post ends the turn: false — the story's rule (E02-REQ-23); epic-scene-play replaces it.
+- No policy for `members` and `dm_only`: false — intentional until story 2.3, and an integration test checks they are hidden.
+- Publication re-apply error: low — a migration runs once and a guard adds branches.
+- Replica identity on delete events: false — only INSERT and UPDATE are subscribed.
+- Commit message mentions code not in the diff: false — the target was the migration only.

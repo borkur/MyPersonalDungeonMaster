@@ -7,7 +7,7 @@ create table public.message (
   game_table_id uuid not null references public.game_table (id) on delete cascade,
   member_id uuid not null references public.member (id),
   scope public.message_scope not null default 'table',
-  body text not null check (char_length(body) between 1 and 2000),
+  body text not null check (char_length(body) between 1 and 2000 and btrim(body) <> ''),
   created_at timestamptz not null default now()
 );
 
