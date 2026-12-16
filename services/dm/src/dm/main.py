@@ -3,6 +3,7 @@
 import json
 import logging
 import sys
+from uuid import UUID
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
@@ -15,6 +16,7 @@ from dm.config import Settings
 from dm.tables import (
     AuthError,
     StorageError,
+    TableNotFound,
     SupabaseTableStore,
     SupabaseTokenVerifier,
     TableStore,
@@ -68,6 +70,25 @@ class CreateTableRequest(BaseModel):
         return v
 
 
+class JoinTableRequest(BaseModel):
+    display_name: str
+
+    @field_validator("display_name")
+    @classmethod
+    def _name_bounds(cls, v: str) -> str:
+        v = v.strip()
+        if not v or len(v) > 50:
+            raise ValueError("display_name must be 1 to 50 characters")
+        return v
+
+
+def bearer_token(request: Request) -> str | None:
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return None
+    return token.strip()
+
+
 def create_app(
     store: TableStore | None = None,
     verifier: TokenVerifier | None = None,
@@ -104,12 +125,11 @@ def create_app(
 
     @app.post("/tables", status_code=201)
     def create_table(body: CreateTableRequest, request: Request):
-        header = request.headers.get("authorization", "")
-        scheme, _, token = header.partition(" ")
-        if scheme.lower() != "bearer" or not token.strip():
+        token = bearer_token(request)
+        if token is None:
             return error_response(401, "unauthorized", "A bearer access token is required.")
         try:
-            user_id = verifier.verify(token.strip())
+            user_id = verifier.verify(token)
             created = store.create_table(body.name, user_id)
         except AuthError:
             return error_response(401, "unauthorized", "The access token is not valid.")
@@ -123,6 +143,34 @@ def create_app(
             "name": body.name,
             "created_at": created.created_at,
             "join_link": build_join_link(public_base_url, created.table_id),
+        }
+
+    @app.post("/tables/{table_id}/members")
+    def join_table(table_id: str, body: JoinTableRequest, request: Request):
+        token = bearer_token(request)
+        if token is None:
+            return error_response(401, "unauthorized", "A bearer access token is required.")
+        try:
+            user_id = verifier.verify(token)
+            try:
+                parsed_id = UUID(table_id)
+            except ValueError:
+                raise TableNotFound() from None
+            member = store.join_table(parsed_id, user_id, body.display_name)
+        except AuthError:
+            return error_response(401, "unauthorized", "The access token is not valid.")
+        except TableNotFound:
+            return error_response(404, "table_not_found", "No table matches this link.")
+        except StorageError as exc:
+            log.error("storage_failure", extra={"fields": {"error": str(exc)}})
+            return error_response(503, "storage_unavailable", "Storage is unavailable. Try again later.")
+        log.info("table_joined", extra={"fields": {"table_id": str(member.table_id)}})
+        return {
+            "member_id": str(member.member_id),
+            "table_id": str(member.table_id),
+            "user_id": member.user_id,
+            "display_name": member.display_name,
+            "created_at": member.created_at,
         }
 
     return app

@@ -3,7 +3,7 @@ import uuid
 from fastapi.testclient import TestClient
 
 from dm.main import create_app
-from dm.tables import AuthError, CreatedTable, StorageError
+from dm.tables import AuthError, CreatedTable, Member, StorageError, TableNotFound
 
 
 class FakeVerifier:
@@ -17,12 +17,23 @@ class FakeStore:
     def __init__(self):
         self.calls = []
         self.fail = False
+        self.known = set()
+        self.members = {}
 
     def create_table(self, name, user_id):
         if self.fail:
             raise StorageError("down")
         self.calls.append((name, user_id))
         return CreatedTable(uuid.uuid4(), uuid.uuid4(), "2026-12-15T00:00:00+00:00")
+
+    def join_table(self, table_id, user_id, display_name):
+        if self.fail:
+            raise StorageError("down")
+        if table_id not in self.known:
+            raise TableNotFound()
+        self.calls.append(("join", table_id, user_id, display_name))
+        mid = self.members.setdefault((table_id, user_id), uuid.uuid4())
+        return Member(mid, table_id, user_id, display_name, "2026-12-16T00:00:00+00:00")
 
 
 def client(store=None):
@@ -72,3 +83,60 @@ def test_name_required():
 def test_health():
     c, _ = client()
     assert c.get("/health").json() == {"status": "ok"}
+
+
+TID = uuid.uuid4()
+
+
+def joiner():
+    store = FakeStore()
+    store.known.add(TID)
+    c, _ = client(store)
+    return c, store
+
+
+def test_join_returns_member_and_rejoin_renames():
+    c, store = joiner()
+    r1 = c.post(f"/tables/{TID}/members", json={"display_name": " Ayla "}, headers=AUTH)
+    assert r1.status_code == 200
+    assert r1.json()["display_name"] == "Ayla" and r1.json()["table_id"] == str(TID)
+    r2 = c.post(f"/tables/{TID}/members", json={"display_name": "Ayla B"}, headers=AUTH)
+    assert r2.json()["member_id"] == r1.json()["member_id"]
+    assert r2.json()["display_name"] == "Ayla B"
+    assert len(store.members) == 1
+
+
+def test_join_unsigned_is_401_and_stores_nothing():
+    c, store = joiner()
+    body = {"display_name": "A"}
+    assert c.post(f"/tables/{TID}/members", json=body).status_code == 401
+    r = c.post(f"/tables/{TID}/members", json=body, headers={"Authorization": "Bearer bad"})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "unauthorized"
+    assert store.calls == []
+
+
+def test_join_name_bounds():
+    c, store = joiner()
+    for name in ("", "   ", "x" * 51):
+        r = c.post(f"/tables/{TID}/members", json={"display_name": name}, headers=AUTH)
+        assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_request"
+    r = c.post(f"/tables/{TID}/members", json={"display_name": "x" * 50}, headers=AUTH)
+    assert r.status_code == 200
+    assert len(store.calls) == 1
+
+
+def test_unknown_and_malformed_ids_give_same_404():
+    c, store = joiner()
+    a = c.post(f"/tables/{uuid.uuid4()}/members", json={"display_name": "A"}, headers=AUTH)
+    b = c.post("/tables/not-an-id/members", json={"display_name": "A"}, headers=AUTH)
+    assert a.status_code == b.status_code == 404
+    assert a.json() == b.json() and a.json()["error"]["code"] == "table_not_found"
+    assert store.calls == []
+
+
+def test_join_storage_failure_is_503():
+    c, store = joiner()
+    store.fail = True
+    r = c.post(f"/tables/{TID}/members", json={"display_name": "A"}, headers=AUTH)
+    assert r.status_code == 503 and r.json()["error"]["code"] == "storage_unavailable"
+    assert "Traceback" not in r.text
