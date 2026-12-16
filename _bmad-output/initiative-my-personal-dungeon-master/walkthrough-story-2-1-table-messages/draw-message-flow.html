@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Story 2.1: one message from typing to another screen</title>
+<meta name="claude:search" content="A sequence diagram of one chat message travelling from a member's browser through the DM service and database to another member's browser. Shows which steps are new in story 2.1. Drawn as inline SVG.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{font-family:system-ui,sans-serif;margin:24px auto;max-width:900px;padding:0 16px;line-height:1.5}
+svg{max-width:100%;height:auto}
+figcaption{font-size:14px;opacity:.85;margin-top:8px}
+</style>
+</head>
+<body>
+<h1>One message, from typing to another member's screen</h1>
+<figure>
+<svg viewBox="0 0 860 470" role="img" aria-label="Member A's message goes to the DM service, which calls a database function that stores it. The database signals Realtime, which tells member B's browser, which re-reads messages under its own token. Everything drawn is new in story 2.1." style="color:inherit" font-family="system-ui,sans-serif" font-size="12">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.2">
+<rect x="30" y="14" width="120" height="34" rx="4"/><rect x="200" y="14" width="120" height="34" rx="4"/><rect x="370" y="14" width="120" height="34" rx="4"/><rect x="540" y="14" width="120" height="34" rx="4"/><rect x="710" y="14" width="120" height="34" rx="4"/>
+<g stroke-dasharray="4 4" opacity=".5"><line x1="90" y1="48" x2="90" y2="450"/><line x1="260" y1="48" x2="260" y2="450"/><line x1="430" y1="48" x2="430" y2="450"/><line x1="600" y1="48" x2="600" y2="450"/><line x1="770" y1="48" x2="770" y2="450"/></g>
+</g>
+<g fill="currentColor" text-anchor="middle">
+<text x="90" y="35">Browser A (sender)</text><text x="260" y="35">DM service</text><text x="430" y="35">Postgres</text><text x="600" y="35">Realtime</text><text x="770" y="35">Browser B</text>
+</g>
+<g stroke="currentColor" stroke-width="1.4" fill="none" marker-end="url(#arrow)">
+<line x1="90" y1="90" x2="258" y2="90"/>
+<line x1="260" y1="140" x2="428" y2="140"/>
+<line x1="430" y1="230" x2="598" y2="230"/>
+<line x1="600" y1="270" x2="768" y2="270"/>
+<line x1="770" y1="320" x2="432" y2="320"/>
+<line x1="430" y1="360" x2="768" y2="360" stroke-dasharray="5 3"/>
+<line x1="260" y1="410" x2="92" y2="410" stroke-dasharray="5 3"/>
+</g>
+<g fill="currentColor">
+<text x="96" y="82">1 POST /tables/{id}/messages + token</text>
+<text x="266" y="132">2 rpc post_message(table, user, body)</text>
+<text x="436" y="164">3 member? else DM403 (403 to the sender)</text>
+<text x="436" y="182">4 insert message, scope 'table', 2000 max</text>
+<text x="436" y="200">5 clear dm_turn_started (only if set)</text>
+<text x="436" y="222">6 row change on `message`</text>
+<text x="606" y="262">7 signal, filtered by the read policy</text>
+<text x="590" y="312" text-anchor="end">8 select messages, game_table</text>
+<text x="590" y="332" text-anchor="end">(B's own token, RLS)</text>
+<text x="436" y="352">9 rows B may see, oldest first</text>
+<text x="254" y="402" text-anchor="end">10 201 (A then re-reads the same way)</text>
+</g>
+</svg>
+<figcaption>Writes (steps 1 to 5) go only through the DM service and a service-role database function. Reads (8 to 9) go straight from the browser to Postgres under the member's token, so the read policy decides who sees what. Realtime only says "something changed". The DM's-turn button follows the same path: <code>POST /dm-turn</code> calls <code>start_dm_turn</code>, which sets <code>dm_turn_started</code>, and the change on <code>game_table</code> reaches every member the same way. Everything drawn is new in this story.</figcaption>
+</figure>
+</body>
+</html>

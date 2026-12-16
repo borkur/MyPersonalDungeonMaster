@@ -1,0 +1,48 @@
+# Review log: story 2.1 table messages and DM's turn
+
+Target: commit cf2a817 (local)
+
+## 1 — setup — start
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Action: created narrative and log for the walkthrough of commit cf2a817.
+- Open: Realtime delivery under RLS is untested end to end (see deferred-work.md); the manual two-profile check is still to run.
+
+## 2 — whole change — draw
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Action: drew a sequence diagram of one message from typing to another member's screen.
+- Evidence: draw-message-flow.html in this folder.
+
+## 3 — block 1 intent — second opinion
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Action: fresh subagent asked whether cf2a817 delivers the intent for real players.
+- Result: binding rules hold. Two open findings: (a) subscribeTable has no status callback, so no re-read after a websocket drop/reconnect (apps/web/src/session.ts:106-123); (b) listMessages has no limit and PostgREST max_rows=1000 (supabase/config.toml:18), so message 1001+ never shows. Both open, not fixed.
+- Open: decide whether to patch (a) and (b) now or defer; (b) overlaps the story's "paging comes later" assumption.
+
+## 4 — block 1 intent — patch
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Action: patched both second-opinion findings in apps/web/src/session.ts.
+- Result: fixed. (a) subscribeTable now calls onChange on each SUBSCRIBED status, so a reconnect re-reads. (b) listMessages reads the newest 1000 (order desc, limit 1000) and returns them oldest first, so history past PostgREST max_rows still shows the latest. Web tests 64 pass, build ok. Block 1 done per user.
+- Evidence: session.ts subscribeTable/listMessages; session.test.ts.
+- Open: story assumption "history loads every message" now means the newest 1000; real paging is still later. Realtime end-to-end still untested.
+
+## 5 — block 2 broad strokes — drive
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Action: user drove the app in two browser profiles against local Supabase, DM service (8000) and web app (5173).
+- Result: first run showed the old layout (stale PWA service worker on localhost:5173); after unregistering it, create, join, the table view, sending and live messages between two members work per the user. Steps 4 to 7 (reopen history, DM's turn notice, clearing it, empty-message error) not yet reported.
+- Open: join screen does not show the table's name before joining (a non-member cannot read the table under RLS; needs a service endpoint; outside story 2.1). Local services still running; rest-version must be restored to v17.1 when stopped.
+
+## 6 — block 2 broad strokes — done
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Result: user confirmed reopen history, DM's turn notice in both profiles, and the empty-message error work. Local services stopped, rest-version restored to v17.1. Block 2 accepted.

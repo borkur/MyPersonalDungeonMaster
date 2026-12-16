@@ -6,3 +6,7 @@
 - source_plan: `_bmad-output/initiative-my-personal-dungeon-master/tickets/epic-table-channels/tickets/story-members-type-to-the-table-and-hand-the-turn-to-the-dm-plan.md`
   summary: Realtime delivery of new messages and the DM's-turn flag to members under row-level security is not tested end to end.
   evidence: Component tests stub `subscribeTable`, and integration tests read over REST only. Unverified, probably medium. The manual two-profile check in the plan's Verification settles it.
+
+- source_plan: none
+  summary: The join screen does not show the name of the table a player is joining.
+  evidence: Found while driving story 2.1. The table name sits behind the member-only read policy, so the join screen needs a DM service lookup by link. Belongs with story 2.2 (join link changes) since the link becomes a revocable token there.
