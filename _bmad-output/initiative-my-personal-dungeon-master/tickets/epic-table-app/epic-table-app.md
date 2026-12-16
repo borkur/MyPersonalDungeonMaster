@@ -29,7 +29,7 @@ A group of 3-4 players installs the web app, joins the same table by link, and f
 
 | ID | Measure | Baseline | Passable | Good | Excellent | How Measured | Owning Stories |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| OKR-1 | A group of 3-4 players finishes a session and asks to play again | None | One group does it | Not set | Not set | Owner asks the group after the session | S1, S2, S3 |
+| OKR-1 | A group of 3-4 players finishes a session and asks to play again | None | One group does it | Not set | Not set | Owner asks the group after the session | S1, S2, S3, S4 |
 
 ## Requirements
 
@@ -47,7 +47,8 @@ A group of 3-4 players installs the web app, joins the same table by link, and f
 | Story | Chunky Vertical Slice | Requirements Covered | Binding Invariants | OKRs Moved |
 | --- | --- | --- | --- | --- |
 | **S1** | A player creates a table and gets a join link | E01-REQ-02, E01-REQ-06 | None | OKR-1 |
-| **S2** | Other players join by link and only members see the table | E01-REQ-03, E01-REQ-04, E01-REQ-05, E01-REQ-08 | None | OKR-1 |
+| **S2** | A player joins a table by link and only members can read it (service and database) | E01-REQ-03, E01-REQ-04, E01-REQ-05, E01-REQ-08 | None | OKR-1 |
+| **S4** | Players create and join tables in the web app | E01-REQ-02, E01-REQ-03, E01-REQ-04, E01-REQ-05 | None | OKR-1 |
 | **S3** | The app installs on a phone and a returning member finds their table | E01-REQ-01, E01-REQ-07 | None | OKR-1 |
 
 ## Done when
@@ -77,3 +78,4 @@ A group of 3-4 players installs the web app, joins the same table by link, and f
 - Decision: 2026-12-15 — v1 restores membership on the same device only. Clearing browser data or using another device creates a new member, and the owner sorts it out by hand. Recovery arrives with accounts.
 - Parked: OKR-1 measurement clause — the owner measures OKR-1 by asking the group after a session (initiative decision, 2026-12-15), so no requirement here records it.
 - Open question: Can a table link be revoked or a table closed? Owner: Borkur.
+- Decision: 2026-12-16 — story 2 is cut to the service and database half of joining, and the web screens move to a new story 4, built after story 2 and before story 3. Reason: story 1 built no web app, so story 2's two-device check had no screens to run on.
