@@ -86,3 +86,73 @@ def test_unreachable_database_gives_503():
     )
     assert r.status_code == 503
     assert "join_link" not in r.text
+
+
+def bearer(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def read_as(token, path):
+    return httpx.get(
+        f"{URL}/rest/v1/{path}", headers={"apikey": ANON, "Authorization": f"Bearer {token}"}
+    ).json()
+
+
+def test_join_rename_and_member_only_reads():
+    c = make_client()
+    a_tok, a_id = anonymous_token()
+    b_tok, b_id = anonymous_token()
+    c_tok, _ = anonymous_token()
+    table_id = c.post("/tables", json={"name": "Joinable"}, headers=bearer(a_tok)).json()["table_id"]
+
+    r = c.post(f"/tables/{table_id}/members", json={"display_name": "Ayla"}, headers=bearer(b_tok))
+    assert r.status_code == 200 and r.json()["display_name"] == "Ayla"
+    r = c.post(f"/tables/{table_id}/members", json={"display_name": "Ayla II"}, headers=bearer(b_tok))
+    assert r.status_code == 200 and r.json()["display_name"] == "Ayla II"
+    c.post(f"/tables/{table_id}/members", json={"display_name": "Host"}, headers=bearer(a_tok))
+
+    stored = rest(SERVICE, "member", params={"game_table_id": f"eq.{table_id}"}).json()
+    assert sorted(m["user_id"] for m in stored) == sorted([a_id, b_id])
+
+    for tok in (a_tok, b_tok):
+        assert [t["id"] for t in read_as(tok, "game_table")] == [table_id]
+        members = read_as(tok, "member")
+        assert {m["user_id"] for m in members} == {a_id, b_id}
+        assert {m["display_name"] for m in members} == {"Host", "Ayla II"}
+
+    assert read_as(c_tok, "game_table") == []
+    assert read_as(c_tok, "member") == []
+    # The anon role has no privileges: PostgREST refuses the read, or returns no rows.
+    for path in ("game_table", "member"):
+        r = rest(ANON, path)
+        assert r.status_code in (401, 403) or r.json() == [], r.text
+
+    # A player token can read but never write (AD-1).
+    for path, body in (
+        ("game_table", {"name": "x", "created_by": str(uuid.uuid4())}),
+        ("member", {"game_table_id": table_id, "user_id": str(uuid.uuid4())}),
+    ):
+        w = httpx.post(
+            f"{URL}/rest/v1/{path}",
+            headers={"apikey": ANON, "Authorization": f"Bearer {b_tok}"},
+            json=body,
+        )
+        assert w.status_code in (401, 403), w.text
+
+
+def test_join_unknown_table_and_unsigned():
+    c = make_client()
+    tok, _ = anonymous_token()
+    for tid in (str(uuid.uuid4()), "not-an-id"):
+        r = c.post(f"/tables/{tid}/members", json={"display_name": "A"}, headers=bearer(tok))
+        assert r.status_code == 404 and r.json()["error"]["code"] == "table_not_found"
+    r = c.post(f"/tables/{uuid.uuid4()}/members", json={"display_name": "A"})
+    assert r.status_code == 401
+
+
+def test_join_unreachable_database_gives_503():
+    tok, _ = anonymous_token()
+    r = make_client("http://127.0.0.1:1").post(
+        f"/tables/{uuid.uuid4()}/members", json={"display_name": "A"}, headers=bearer(tok)
+    )
+    assert r.status_code == 503

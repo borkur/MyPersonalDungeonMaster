@@ -13,6 +13,19 @@ class AuthError(Exception):
     """The access token is missing, invalid or expired."""
 
 
+class TableNotFound(Exception):
+    """No table has this identifier."""
+
+
+@dataclass(frozen=True)
+class Member:
+    member_id: UUID
+    table_id: UUID
+    user_id: str
+    display_name: str
+    created_at: str
+
+
 @dataclass(frozen=True)
 class CreatedTable:
     table_id: UUID
@@ -22,6 +35,8 @@ class CreatedTable:
 
 class TableStore(Protocol):
     def create_table(self, name: str, user_id: str) -> CreatedTable: ...
+
+    def join_table(self, table_id: UUID, user_id: str, display_name: str) -> Member: ...
 
 
 class TokenVerifier(Protocol):
@@ -51,6 +66,30 @@ class SupabaseTableStore:
                 UUID(row["game_table_id"]), UUID(row["member_id"]), row["created_at"]
             )
         except Exception as exc:  # any failure leaves no partial row (single function)
+            raise StorageError(type(exc).__name__) from None
+
+
+    def join_table(self, table_id: UUID, user_id: str, display_name: str) -> Member:
+        try:
+            res = self._client.rpc(
+                "join_game_table",
+                {
+                    "p_table_id": str(table_id),
+                    "p_user_id": user_id,
+                    "p_display_name": display_name,
+                },
+            ).execute()
+            row = res.data[0] if isinstance(res.data, list) else res.data
+            return Member(
+                UUID(row["member_id"]),
+                UUID(row["game_table_id"]),
+                row["user_id"],
+                row["display_name"],
+                row["created_at"],
+            )
+        except Exception as exc:
+            if getattr(exc, "code", None) == "DM404":
+                raise TableNotFound() from None
             raise StorageError(type(exc).__name__) from None
 
 
