@@ -76,6 +76,8 @@ Greenfield. Nothing to reuse or protect. Layout comes from the spine's structura
 
 ## Implementation Notes
 
+- 2026-12-16: the hosted-project Verify step found that hosted Supabase does not grant new public tables to `service_role`, unlike the local stack. Added `20261216000000_grant_service_role.sql`. Verified against the hosted project: create, restart, anon write refused (403), bad service key gives 503 with no join link.
+
 ## Plan Change Log
 
 ## Review Triage Log
