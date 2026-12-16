@@ -77,3 +77,11 @@ Session: unavailable · Timestamp: 2026-12-16
 - Action: ran the DM service against local Supabase and called both endpoints with curl as two anonymous users.
 - Result: member post 201 (injection text stored verbatim, scope table); no token and bad token 401; non-member, unknown table and malformed id all 403 not_a_member; blank, 2001 characters and NUL all 422; dm-turn member 200, repeat 200, non-member 403. One row stored. The service log has the table id and scope but none of the message text.
 - Not tested: storage outage giving 503 (covered by a unit test only). Services stopped, rest-version v17.1.
+
+## 11 — block 4 DM service — second opinion
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Action: fresh subagent asked whether the endpoints' error handling and trust boundary are sound.
+- Result: trust boundary sound (user id only from the verified token; same 403 for non-member, unknown and malformed ids; no message text in logs). Findings: (a) no rate limiting, and any junk bearer token costs one Auth call; pre-existing pattern on every endpoint, open and not fixed; (b) a non-JSON 200 from Auth would give a 500 without CORS headers (tables.py:168, `res.json()` in SupabaseTokenVerifier, pre-existing code); open, not fixed; (c) lone surrogate in the body: checked, pydantic already rejects it with 422, so not real.
+- Open: whether to defer (a) and (b) to deferred-work.md.
