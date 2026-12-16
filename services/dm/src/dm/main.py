@@ -17,9 +17,11 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from dm.config import Settings
 from dm.tables import (
     AuthError,
+    InvalidLink,
     NotAMember,
+    NotCreator,
     StorageError,
-    TableNotFound,
+    TableClosed,
     SupabaseTableStore,
     SupabaseTokenVerifier,
     TableStore,
@@ -181,25 +183,27 @@ def create_app(
             "member_id": str(created.member_id),
             "name": body.name,
             "created_at": created.created_at,
-            "join_link": build_join_link(public_base_url, created.table_id),
+            "join_link": build_join_link(public_base_url, created.join_token),
         }
 
-    @app.post("/tables/{table_id}/members")
-    def join_table(table_id: str, body: JoinTableRequest, request: Request):
+    @app.post("/join/{link_token}")
+    def join_table(link_token: str, body: JoinTableRequest, request: Request):
         token = bearer_token(request)
         if token is None:
             return error_response(401, "unauthorized", "A bearer access token is required.")
         try:
             user_id = verifier.verify(token)
             try:
-                parsed_id = UUID(table_id)
+                parsed_token = UUID(link_token)
             except ValueError:
-                raise TableNotFound() from None
-            member = store.join_table(parsed_id, user_id, body.display_name)
+                raise InvalidLink() from None
+            member = store.join_table(parsed_token, user_id, body.display_name)
         except AuthError:
             return error_response(401, "unauthorized", "The access token is not valid.")
-        except TableNotFound:
-            return error_response(404, "table_not_found", "No table matches this link.")
+        except InvalidLink:
+            return error_response(404, "invalid_link", "This join link is not valid.")
+        except TableClosed:
+            return error_response(403, "table_closed", "This table is closed to new players.")
         except StorageError as exc:
             log.error("storage_failure", extra={"fields": {"error": str(exc)}})
             return error_response(503, "storage_unavailable", "Storage is unavailable. Try again later.")
@@ -212,7 +216,7 @@ def create_app(
             "created_at": member.created_at,
         }
 
-    def _table_action(table_id: str, request: Request, action):
+    def _table_action(table_id: str, request: Request, action, bad_id=NotAMember):
         token = bearer_token(request)
         if token is None:
             return error_response(401, "unauthorized", "A bearer access token is required.")
@@ -221,15 +225,20 @@ def create_app(
             try:
                 parsed_id = UUID(table_id)
             except ValueError:
-                raise NotAMember() from None
+                raise bad_id() from None
             return action(parsed_id, user_id)
         except AuthError:
             return error_response(401, "unauthorized", "The access token is not valid.")
         except NotAMember:
             return error_response(403, "not_a_member", "You are not a member of this table.")
+        except NotCreator:
+            return error_response(403, "not_creator", "Only the table's creator can do this.")
         except StorageError as exc:
             log.error("storage_failure", extra={"fields": {"error": str(exc)}})
             return error_response(503, "storage_unavailable", "Storage is unavailable. Try again later.")
+
+    def _creator_action(table_id: str, request: Request, action):
+        return _table_action(table_id, request, action, bad_id=NotCreator)
 
     @app.post("/tables/{table_id}/messages", status_code=201)
     def post_message(table_id: str, body: PostMessageRequest, request: Request):
@@ -261,6 +270,46 @@ def create_app(
             return {"dm_turn_started": True}
 
         return _table_action(table_id, request, act)
+
+    def _link_body(link) -> dict:
+        return {
+            "join_link": build_join_link(public_base_url, link.token),
+            "closed": link.closed,
+        }
+
+    @app.post("/tables/{table_id}/join-link")
+    def get_join_link(table_id: str, request: Request):
+        def act(parsed_id: UUID, user_id: str):
+            return _link_body(store.get_join_link(parsed_id, user_id))
+
+        return _creator_action(table_id, request, act)
+
+    @app.post("/tables/{table_id}/join-link/revoke")
+    def revoke_join_link(table_id: str, request: Request):
+        def act(parsed_id: UUID, user_id: str):
+            link = store.revoke_join_link(parsed_id, user_id)
+            log.info("join_link_revoked", extra={"fields": {"table_id": str(parsed_id)}})
+            return _link_body(link)
+
+        return _creator_action(table_id, request, act)
+
+    @app.post("/tables/{table_id}/close")
+    def close_table(table_id: str, request: Request):
+        def act(parsed_id: UUID, user_id: str):
+            link = store.set_table_closed(parsed_id, user_id, True)
+            log.info("table_closed", extra={"fields": {"table_id": str(parsed_id)}})
+            return _link_body(link)
+
+        return _creator_action(table_id, request, act)
+
+    @app.post("/tables/{table_id}/open")
+    def open_table(table_id: str, request: Request):
+        def act(parsed_id: UUID, user_id: str):
+            link = store.set_table_closed(parsed_id, user_id, False)
+            log.info("table_opened", extra={"fields": {"table_id": str(parsed_id)}})
+            return _link_body(link)
+
+        return _creator_action(table_id, request, act)
 
     return app
 

@@ -147,12 +147,12 @@ test('listMessages throws on a read error', async () => {
 })
 
 test('getTable reads name and the turn flag', async () => {
-  const single = vi.fn().mockResolvedValue({ data: { name: 'T', dm_turn_started: true }, error: null })
+  const single = vi.fn().mockResolvedValue({ data: { name: 'T', dm_turn_started: true, created_by: 'u1' }, error: null })
   eq.mockReturnValue({ single })
   const { getTable } = await load()
-  expect(await getTable('t1')).toEqual({ name: 'T', dm_turn_started: true })
+  expect(await getTable('t1')).toEqual({ name: 'T', dm_turn_started: true, created_by: 'u1' })
   expect(from).toHaveBeenCalledWith('game_table')
-  expect(select).toHaveBeenCalledWith('name, dm_turn_started')
+  expect(select).toHaveBeenCalledWith('name, dm_turn_started, created_by')
   expect(eq).toHaveBeenCalledWith('id', 't1')
 })
 

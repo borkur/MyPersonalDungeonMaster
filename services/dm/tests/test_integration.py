@@ -49,7 +49,8 @@ def test_create_stores_table_and_first_member():
     r = make_client().post("/tables", json={"name": "Integration"}, headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 201
     table_id = r.json()["table_id"]
-    assert r.json()["join_link"] == f"http://web.test/join/{table_id}"
+    link_token = r.json()["join_link"].rsplit("/", 1)[1]
+    assert r.json()["join_link"] == f"http://web.test/join/{link_token}" and link_token != table_id
 
     # Read back through a separate client, straight from storage. The container
     # restart check (E01-REQ-06) is the plan's manual check.
@@ -92,6 +93,11 @@ def bearer(token):
     return {"Authorization": f"Bearer {token}"}
 
 
+def created(c, tok, name="T"):
+    r = c.post("/tables", json={"name": name}, headers=bearer(tok)).json()
+    return r["table_id"], r["join_link"].rsplit("/", 1)[1]
+
+
 def read_as(token, path):
     return httpx.get(
         f"{URL}/rest/v1/{path}", headers={"apikey": ANON, "Authorization": f"Bearer {token}"}
@@ -103,13 +109,13 @@ def test_join_rename_and_member_only_reads():
     a_tok, a_id = anonymous_token()
     b_tok, b_id = anonymous_token()
     c_tok, _ = anonymous_token()
-    table_id = c.post("/tables", json={"name": "Joinable"}, headers=bearer(a_tok)).json()["table_id"]
+    table_id, link = created(c, a_tok, "Joinable")
 
-    r = c.post(f"/tables/{table_id}/members", json={"display_name": "Ayla"}, headers=bearer(b_tok))
+    r = c.post(f"/join/{link}", json={"display_name": "Ayla"}, headers=bearer(b_tok))
     assert r.status_code == 200 and r.json()["display_name"] == "Ayla"
-    r = c.post(f"/tables/{table_id}/members", json={"display_name": "Ayla II"}, headers=bearer(b_tok))
+    r = c.post(f"/join/{link}", json={"display_name": "Ayla II"}, headers=bearer(b_tok))
     assert r.status_code == 200 and r.json()["display_name"] == "Ayla II"
-    c.post(f"/tables/{table_id}/members", json={"display_name": "Host"}, headers=bearer(a_tok))
+    c.post(f"/join/{link}", json={"display_name": "Host"}, headers=bearer(a_tok))
 
     stored = rest(SERVICE, "member", params={"game_table_id": f"eq.{table_id}"}).json()
     assert sorted(m["user_id"] for m in stored) == sorted([a_id, b_id])
@@ -140,30 +146,102 @@ def test_join_rename_and_member_only_reads():
         assert w.status_code in (401, 403), w.text
 
 
-def test_join_unknown_table_and_unsigned():
+def test_join_invalid_link_and_unsigned():
     c = make_client()
     tok, _ = anonymous_token()
-    for tid in (str(uuid.uuid4()), "not-an-id"):
-        r = c.post(f"/tables/{tid}/members", json={"display_name": "A"}, headers=bearer(tok))
-        assert r.status_code == 404 and r.json()["error"]["code"] == "table_not_found"
-    r = c.post(f"/tables/{uuid.uuid4()}/members", json={"display_name": "A"})
+    table_id, _ = created(c, tok)
+    for t in (str(uuid.uuid4()), "not-an-id", table_id):  # table_id: the bare id
+        r = c.post(f"/join/{t}", json={"display_name": "A"}, headers=bearer(tok))
+        assert r.status_code == 404 and r.json()["error"]["code"] == "invalid_link"
+    r = c.post(f"/join/{uuid.uuid4()}", json={"display_name": "A"})
     assert r.status_code == 401
 
 
 def test_join_unreachable_database_gives_503():
     tok, _ = anonymous_token()
     r = make_client("http://127.0.0.1:1").post(
-        f"/tables/{uuid.uuid4()}/members", json={"display_name": "A"}, headers=bearer(tok)
+        f"/join/{uuid.uuid4()}", json={"display_name": "A"}, headers=bearer(tok)
     )
     assert r.status_code == 503
+
+
+def members_of(table_id):
+    return rest(SERVICE, "member", params={"game_table_id": f"eq.{table_id}"}).json()
+
+
+def test_revoke_close_open_and_members_keep_access():
+    c = make_client()
+    a_tok, a_id = anonymous_token()
+    b_tok, _ = anonymous_token()
+    g_tok, g_id = anonymous_token()
+    table_id, link = created(c, a_tok)
+    c.post(f"/join/{link}", json={"display_name": "Host"}, headers=bearer(a_tok))
+    c.post(f"/join/{link}", json={"display_name": "Ayla"}, headers=bearer(b_tok))
+
+    # Revoke: a new link, the old token and the bare id both fail.
+    r = c.post(f"/tables/{table_id}/join-link/revoke", headers=bearer(a_tok))
+    assert r.status_code == 200
+    new_link = r.json()["join_link"].rsplit("/", 1)[1]
+    assert new_link != link
+    for old in (link, table_id):
+        r = c.post(f"/join/{old}", json={"display_name": "G"}, headers=bearer(g_tok))
+        assert r.status_code == 404 and r.json()["error"]["code"] == "invalid_link"
+    assert g_id not in {m["user_id"] for m in members_of(table_id)}
+    cur = c.post(f"/tables/{table_id}/join-link", headers=bearer(a_tok)).json()
+    assert cur["join_link"].endswith(new_link) and cur["closed"] is False
+
+    # Close: a guest is refused, a member can still rename; reads stay.
+    assert c.post(f"/tables/{table_id}/close", headers=bearer(a_tok)).json()["closed"] is True
+    r = c.post(f"/join/{new_link}", json={"display_name": "G"}, headers=bearer(g_tok))
+    assert r.status_code == 403 and r.json()["error"]["code"] == "table_closed"
+    assert g_id not in {m["user_id"] for m in members_of(table_id)}
+    r = c.post(f"/join/{new_link}", json={"display_name": "Ayla II"}, headers=bearer(b_tok))
+    assert r.status_code == 200 and r.json()["display_name"] == "Ayla II"
+    for tok in (a_tok, b_tok):
+        assert [t["id"] for t in read_as(tok, "game_table")] == [table_id]
+        assert len(read_as(tok, "member")) == 2
+
+    # Open: the guest is admitted.
+    assert c.post(f"/tables/{table_id}/open", headers=bearer(a_tok)).json()["closed"] is False
+    r = c.post(f"/join/{new_link}", json={"display_name": "G"}, headers=bearer(g_tok))
+    assert r.status_code == 200
+
+
+def test_link_actions_are_creator_only_and_change_nothing():
+    c = make_client()
+    a_tok, _ = anonymous_token()
+    b_tok, _ = anonymous_token()
+    n_tok, _ = anonymous_token()
+    table_id, link = created(c, a_tok)
+    c.post(f"/join/{link}", json={"display_name": "Ayla"}, headers=bearer(b_tok))
+    for tok in (b_tok, n_tok):  # a member, a non-member
+        for path in ("join-link", "join-link/revoke", "close", "open"):
+            r = c.post(f"/tables/{table_id}/{path}", headers=bearer(tok))
+            assert r.status_code == 403 and r.json()["error"]["code"] == "not_creator"
+    cur = c.post(f"/tables/{table_id}/join-link", headers=bearer(a_tok)).json()
+    assert cur == {"join_link": f"http://web.test/join/{link}", "closed": False}
+
+
+def test_token_not_readable_with_browser_token():
+    c = make_client()
+    a_tok, _ = anonymous_token()
+    table_id, link = created(c, a_tok)
+    c.post(f"/join/{link}", json={"display_name": "Host"}, headers=bearer(a_tok))
+    for key_tok in (a_tok, None):
+        headers = {"apikey": ANON, "Authorization": f"Bearer {key_tok or ANON}"}
+        r = httpx.get(f"{URL}/rest/v1/table_join_link", headers=headers)
+        assert r.status_code in (401, 403, 404) or r.json() == [], r.text
+        assert link not in r.text
+    for row in read_as(a_tok, "game_table"):
+        assert link not in str(row)
 
 
 def table_with_two_members(c):
     a_tok, a_id = anonymous_token()
     b_tok, b_id = anonymous_token()
-    table_id = c.post("/tables", json={"name": "Chat"}, headers=bearer(a_tok)).json()["table_id"]
-    c.post(f"/tables/{table_id}/members", json={"display_name": "Host"}, headers=bearer(a_tok))
-    c.post(f"/tables/{table_id}/members", json={"display_name": "Ayla"}, headers=bearer(b_tok))
+    table_id, link = created(c, a_tok, "Chat")
+    c.post(f"/join/{link}", json={"display_name": "Host"}, headers=bearer(a_tok))
+    c.post(f"/join/{link}", json={"display_name": "Ayla"}, headers=bearer(b_tok))
     return table_id, a_tok, b_tok
 
 

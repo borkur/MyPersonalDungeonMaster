@@ -3,8 +3,11 @@ import { ApiError } from './api'
 import type { Deps } from './deps'
 
 export function errorMessage(e: unknown): string {
-  if (e instanceof ApiError && e.code === 'table_not_found') {
+  if (e instanceof ApiError && e.code === 'invalid_link') {
     return 'This join link is not valid.'
+  }
+  if (e instanceof ApiError && e.code === 'table_closed') {
+    return 'This table is closed to new players.'
   }
   return e instanceof Error ? e.message : 'Something went wrong.'
 }
@@ -19,6 +22,7 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
     name: string
     dmTurn: boolean
     members: string[]
+    link: { join_link: string; closed: boolean } | null
     messages: { id: string; body: string; sender: string }[]
   }
   const [data, setData] = useState<Data | null>(null)
@@ -36,13 +40,22 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
     async function load() {
       const mine = ++latest.current
       try {
-        const [info, members, messages] = await Promise.all([
+        const [info, members, messages, userId] = await Promise.all([
           deps.getTable(tableId),
           deps.listMembers(tableId),
           deps.listMessages(tableId),
+          deps.getUserId(),
         ])
+        let link: { join_link: string; closed: boolean } | null = null
+        if (info.created_by === userId) {
+          try {
+            link = await deps.getJoinLink(tableId)
+          } catch {
+            link = null // the table still shows; only the link controls are missing
+          }
+        }
         if (cancelled || mine !== latest.current) return
-        setData({ name: info.name, dmTurn: info.dm_turn_started, members, messages })
+        setData({ name: info.name, dmTurn: info.dm_turn_started, members, link, messages })
         setLoadError(null)
       } catch (e) {
         if (!cancelled && mine === latest.current) setLoadError(errorMessage(e))
@@ -76,6 +89,17 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
     }
   }
 
+  async function linkAction(act: () => Promise<{ join_link: string; closed: boolean }>) {
+    setActionError(null)
+    try {
+      const link = await act()
+      latest.current++ // drop any load that started before this change
+      setData((d) => (d ? { ...d, link } : d))
+    } catch (err) {
+      setActionError(errorMessage(err))
+    }
+  }
+
   async function dmTurn() {
     setActionError(null)
     try {
@@ -101,6 +125,23 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
   return (
     <div>
       <h1>{data.name}</h1>
+      {data.link && (
+        <section aria-label="Join link">
+          <p>
+            Join link: <a href={data.link.join_link}>{data.link.join_link}</a>
+          </p>
+          <p>{data.link.closed ? 'The table is closed to new players.' : 'The table is open to new players.'}</p>
+          <button type="button" onClick={() => void linkAction(() => deps.revokeJoinLink(tableId))}>
+            Revoke link
+          </button>
+          <button
+            type="button"
+            onClick={() => void linkAction(() => deps.setTableClosed(tableId, !data.link!.closed))}
+          >
+            {data.link.closed ? 'Open table' : 'Close table'}
+          </button>
+        </section>
+      )}
       <ul aria-label="Members">
         {data.members.map((m, i) => (
           <li key={i}>{m || '(unnamed)'}</li>
@@ -132,11 +173,19 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
   )
 }
 
-function JoinPanel({ tableId, deps }: { tableId: string; deps: Deps }) {
+function JoinPanel({
+  linkToken,
+  deps,
+  onJoined,
+}: {
+  linkToken: string
+  deps: Deps
+  onJoined?: () => void
+}) {
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [invalid, setInvalid] = useState(false)
-  const [joined, setJoined] = useState(false)
+  const [joinedTable, setJoinedTable] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   async function submit(e: React.FormEvent) {
@@ -149,11 +198,11 @@ function JoinPanel({ tableId, deps }: { tableId: string; deps: Deps }) {
     setError(null)
     setBusy(true)
     try {
-      await deps.joinTable(tableId, clean)
-      setJoined(true)
+      setJoinedTable(await deps.joinTable(linkToken, clean))
+      onJoined?.()
       setInvalid(false)
     } catch (err) {
-      setInvalid(err instanceof ApiError && err.code === 'table_not_found')
+      setInvalid(err instanceof ApiError && (err.code === 'invalid_link' || err.code === 'table_closed'))
       setError(errorMessage(err))
     } finally {
       setBusy(false)
@@ -172,9 +221,13 @@ function JoinPanel({ tableId, deps }: { tableId: string; deps: Deps }) {
         </button>
       </form>
       {error && <p role="alert">{error}</p>}
-      {joined && !invalid && <TableView tableId={tableId} deps={deps} />}
+      {joinedTable && !invalid && <TableView tableId={joinedTable} deps={deps} />}
     </div>
   )
+}
+
+function tokenOf(joinLink: string): string {
+  return joinLink.replace(/\/+$/, '').split('/').pop() ?? ''
 }
 
 function CreateScreen({ deps }: { deps: Deps }) {
@@ -182,6 +235,7 @@ function CreateScreen({ deps }: { deps: Deps }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [created, setCreated] = useState<{ table_id: string; join_link: string } | null>(null)
+  const [creatorJoined, setCreatorJoined] = useState(false)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -193,6 +247,7 @@ function CreateScreen({ deps }: { deps: Deps }) {
     setError(null)
     setBusy(true)
     try {
+      setCreatorJoined(false)
       setCreated(await deps.createTable(clean))
     } catch (err) {
       setCreated(null)
@@ -217,18 +272,25 @@ function CreateScreen({ deps }: { deps: Deps }) {
       {error && <p role="alert">{error}</p>}
       {created && (
         <section>
-          <p>
-            Share this link: <a href={created.join_link}>{created.join_link}</a>
-          </p>
+          {!creatorJoined && (
+            <p>
+              Share this link: <a href={created.join_link}>{created.join_link}</a>
+            </p>
+          )}
           <h2>Your name at the table</h2>
-          <JoinPanel key={created.table_id} tableId={created.table_id} deps={deps} />
+          <JoinPanel
+            key={created.table_id}
+            linkToken={tokenOf(created.join_link)}
+            deps={deps}
+            onJoined={() => setCreatorJoined(true)}
+          />
         </section>
       )}
     </main>
   )
 }
 
-function JoinScreen({ tableId, deps }: { tableId: string; deps: Deps }) {
+function JoinScreen({ linkToken, deps }: { linkToken: string; deps: Deps }) {
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -243,7 +305,7 @@ function JoinScreen({ tableId, deps }: { tableId: string; deps: Deps }) {
     <main>
       <h1>Join a table</h1>
       {error && <p role="alert">{error}</p>}
-      {ready && <JoinPanel tableId={tableId} deps={deps} />}
+      {ready && <JoinPanel linkToken={linkToken} deps={deps} />}
     </main>
   )
 }
@@ -295,5 +357,5 @@ function RootScreen({ deps }: { deps: Deps }) {
 export function App({ deps, path }: { deps: Deps; path?: string }) {
   const current = path ?? window.location.pathname
   const match = current.match(/^\/join\/([^/]+)\/?$/)
-  return match ? <JoinScreen tableId={decodeURIComponent(match[1])} deps={deps} /> : <RootScreen deps={deps} />
+  return match ? <JoinScreen linkToken={decodeURIComponent(match[1])} deps={deps} /> : <RootScreen deps={deps} />
 }

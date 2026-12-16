@@ -7,4 +7,4 @@ COPY src ./src
 ENV PYTHONPATH=/app/src PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
 EXPOSE 8080
 USER nobody
-CMD ["uvicorn", "dm.main:app_factory", "--factory", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["uvicorn", "dm.main:app_factory", "--factory", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]

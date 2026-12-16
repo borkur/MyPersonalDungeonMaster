@@ -1,8 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
-vi.mock('./api', () => ({ createTable: vi.fn(), joinTable: vi.fn(), sendMessage: vi.fn(), startDmTurn: vi.fn() }))
+vi.mock('./api', () => ({ createTable: vi.fn(), joinTable: vi.fn(), getJoinLink: vi.fn(), revokeJoinLink: vi.fn(), setTableClosed: vi.fn(), sendMessage: vi.fn(), startDmTurn: vi.fn() }))
 vi.mock('./session', () => ({ getAccessToken: vi.fn(), listMembers: vi.fn(), findMyTable: vi.fn(),
-  listMessages: vi.fn(), getTable: vi.fn(), subscribeTable: vi.fn() }))
+  listMessages: vi.fn(), getTable: vi.fn(), getUserId: vi.fn(), subscribeTable: vi.fn() }))
 
 import * as api from './api'
 import * as session from './session'
@@ -13,9 +13,19 @@ beforeEach(() => {
   vi.mocked(session.getAccessToken).mockResolvedValue('tok')
 })
 
-test('joinTable passes table id, name and the token in the right order', async () => {
-  await liveDeps.joinTable('t1', 'Ayla')
-  expect(api.joinTable).toHaveBeenCalledWith('t1', 'Ayla', 'tok')
+test('joinTable passes link token, name and the access token, and returns the table id', async () => {
+  vi.mocked(api.joinTable).mockResolvedValue({ table_id: 't9' })
+  expect(await liveDeps.joinTable('lt', 'Ayla')).toBe('t9')
+  expect(api.joinTable).toHaveBeenCalledWith('lt', 'Ayla', 'tok')
+})
+
+test('link management passes the table id and the access token', async () => {
+  await liveDeps.getJoinLink('t1')
+  await liveDeps.revokeJoinLink('t1')
+  await liveDeps.setTableClosed('t1', true)
+  expect(api.getJoinLink).toHaveBeenCalledWith('t1', 'tok')
+  expect(api.revokeJoinLink).toHaveBeenCalledWith('t1', 'tok')
+  expect(api.setTableClosed).toHaveBeenCalledWith('t1', true, 'tok')
 })
 
 test('createTable passes the name and the token', async () => {

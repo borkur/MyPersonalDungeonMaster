@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { ApiError, NetworkError, createTable, joinTable } from './api'
+import { ApiError, NetworkError, createTable, getJoinLink, joinTable, revokeJoinLink, setTableClosed } from './api'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -24,20 +24,20 @@ test('createTable posts the name with the bearer token and strips a trailing sla
   expect(JSON.parse(init.body)).toEqual({ name: 'x' })
 })
 
-test('joinTable posts display_name to the table members path', async () => {
+test('joinTable posts display_name to the join path with the link token', async () => {
   const fetchMock = vi.fn().mockResolvedValue(json(200, {}))
   vi.stubGlobal('fetch', fetchMock)
-  await joinTable('t1', 'Ayla', 'tok')
+  await joinTable('lt1', 'Ayla', 'tok')
   const [url, init] = fetchMock.mock.calls[0]
-  expect(url).toBe('http://dm.test/tables/t1/members')
+  expect(url).toBe('http://dm.test/join/lt1')
   expect(JSON.parse(init.body)).toEqual({ display_name: 'Ayla' })
 })
 
 test('an error body becomes an ApiError with the service code', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(404, { error: { code: 'table_not_found', message: 'm' } })))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(404, { error: { code: 'invalid_link', message: 'm' } })))
   await expect(joinTable('t1', 'A', 'tok')).rejects.toMatchObject({
     status: 404,
-    code: 'table_not_found',
+    code: 'invalid_link',
     message: 'm',
   })
   await expect(joinTable('t1', 'A', 'tok')).rejects.toBeInstanceOf(ApiError)
@@ -51,4 +51,19 @@ test('a non-JSON error body becomes ApiError http_error', async () => {
 test('a rejected fetch becomes NetworkError', async () => {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('failed')))
   await expect(createTable('x', 'tok')).rejects.toBeInstanceOf(NetworkError)
+})
+
+test('link endpoints post to the creator paths', async () => {
+  const fetchMock = vi.fn().mockImplementation(async () => json(200, { join_link: 'l', closed: false }))
+  vi.stubGlobal('fetch', fetchMock)
+  await getJoinLink('t1', 'tok')
+  await revokeJoinLink('t1', 'tok')
+  await setTableClosed('t1', true, 'tok')
+  await setTableClosed('t1', false, 'tok')
+  expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
+    'http://dm.test/tables/t1/join-link',
+    'http://dm.test/tables/t1/join-link/revoke',
+    'http://dm.test/tables/t1/close',
+    'http://dm.test/tables/t1/open',
+  ])
 })

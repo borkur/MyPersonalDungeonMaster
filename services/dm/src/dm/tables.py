@@ -13,8 +13,16 @@ class AuthError(Exception):
     """The access token is missing, invalid or expired."""
 
 
-class TableNotFound(Exception):
-    """No table has this identifier."""
+class InvalidLink(Exception):
+    """No table has this join token."""
+
+
+class TableClosed(Exception):
+    """The table is closed to new members."""
+
+
+class NotCreator(Exception):
+    """The user did not create this table (or it does not exist)."""
 
 
 class NotAMember(Exception):
@@ -45,12 +53,25 @@ class CreatedTable:
     table_id: UUID
     member_id: UUID
     created_at: str
+    join_token: UUID
+
+
+@dataclass(frozen=True)
+class JoinLink:
+    token: UUID
+    closed: bool
 
 
 class TableStore(Protocol):
     def create_table(self, name: str, user_id: str) -> CreatedTable: ...
 
-    def join_table(self, table_id: UUID, user_id: str, display_name: str) -> Member: ...
+    def join_table(self, token: UUID, user_id: str, display_name: str) -> Member: ...
+
+    def get_join_link(self, table_id: UUID, user_id: str) -> JoinLink: ...
+
+    def revoke_join_link(self, table_id: UUID, user_id: str) -> JoinLink: ...
+
+    def set_table_closed(self, table_id: UUID, user_id: str, closed: bool) -> JoinLink: ...
 
     def post_message(self, table_id: UUID, user_id: str, body: str) -> StoredMessage: ...
 
@@ -62,8 +83,8 @@ class TokenVerifier(Protocol):
         """Return the token's `sub` (user id) or raise AuthError."""
 
 
-def build_join_link(public_base_url: str, table_id: UUID) -> str:
-    return f"{public_base_url.rstrip('/')}/join/{table_id}"
+def build_join_link(public_base_url: str, token: UUID) -> str:
+    return f"{public_base_url.rstrip('/')}/join/{token}"
 
 
 class SupabaseTableStore:
@@ -81,18 +102,20 @@ class SupabaseTableStore:
             ).execute()
             row = res.data[0] if isinstance(res.data, list) else res.data
             return CreatedTable(
-                UUID(row["game_table_id"]), UUID(row["member_id"]), row["created_at"]
+                UUID(row["game_table_id"]),
+                UUID(row["member_id"]),
+                row["created_at"],
+                UUID(row["join_token"]),
             )
-        except Exception as exc:  # any failure leaves no partial row (single function)
+        except Exception as exc:
             raise StorageError(type(exc).__name__) from None
 
-
-    def join_table(self, table_id: UUID, user_id: str, display_name: str) -> Member:
+    def join_table(self, token: UUID, user_id: str, display_name: str) -> Member:
         try:
             res = self._client.rpc(
-                "join_game_table",
+                "join_game_table_by_token",
                 {
-                    "p_table_id": str(table_id),
+                    "p_token": str(token),
                     "p_user_id": user_id,
                     "p_display_name": display_name,
                 },
@@ -106,9 +129,38 @@ class SupabaseTableStore:
                 row["created_at"],
             )
         except Exception as exc:
-            if getattr(exc, "code", None) == "DM404":
-                raise TableNotFound() from None
+            code = getattr(exc, "code", None)
+            if code == "DM404":
+                raise InvalidLink() from None
+            if code == "DM409":
+                raise TableClosed() from None
             raise StorageError(type(exc).__name__) from None
+
+    def _link_call(self, fn: str, params: dict) -> JoinLink:
+        try:
+            res = self._client.rpc(fn, params).execute()
+            row = res.data[0] if isinstance(res.data, list) else res.data
+            return JoinLink(UUID(row["token"]), bool(row["closed"]))
+        except Exception as exc:
+            if getattr(exc, "code", None) == "DM403":
+                raise NotCreator() from None
+            raise StorageError(type(exc).__name__) from None
+
+    def get_join_link(self, table_id: UUID, user_id: str) -> JoinLink:
+        return self._link_call(
+            "get_join_link", {"p_table_id": str(table_id), "p_user_id": user_id}
+        )
+
+    def revoke_join_link(self, table_id: UUID, user_id: str) -> JoinLink:
+        return self._link_call(
+            "revoke_join_link", {"p_table_id": str(table_id), "p_user_id": user_id}
+        )
+
+    def set_table_closed(self, table_id: UUID, user_id: str, closed: bool) -> JoinLink:
+        return self._link_call(
+            "set_table_closed",
+            {"p_table_id": str(table_id), "p_user_id": user_id, "p_closed": closed},
+        )
 
     def post_message(self, table_id: UUID, user_id: str, body: str) -> StoredMessage:
         try:

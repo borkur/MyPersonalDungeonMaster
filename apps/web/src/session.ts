@@ -30,6 +30,14 @@ async function fetchAccessToken(): Promise<string> {
   return signedIn.session.access_token
 }
 
+/** The signed-in user's id, from the session (signs in anonymously if there is none). */
+export async function getUserId(): Promise<string> {
+  await getAccessToken()
+  const { data, error } = await supabase().auth.getSession()
+  if (error || !data.session) throw new Error('Could not read the session. Try again.')
+  return data.session.user.id
+}
+
 /** Read-only; row-level security limits this to tables the user belongs to. */
 export async function listMembers(tableId: string): Promise<string[]> {
   const { data, error } = await supabase()
@@ -91,18 +99,19 @@ export async function listMessages(tableId: string): Promise<TableMessage[]> {
 export interface TableInfo {
   name: string
   dm_turn_started: boolean
+  created_by: string
 }
 
 /** Read-only. */
 export async function getTable(tableId: string): Promise<TableInfo> {
   const { data, error } = await supabase()
     .from('game_table')
-    .select('name, dm_turn_started')
+    .select('name, dm_turn_started, created_by')
     .eq('id', tableId)
     .single()
   if (error || !data) throw new Error('Could not load the table.')
   const row = data as unknown as TableInfo
-  return { name: row.name, dm_turn_started: row.dm_turn_started }
+  return { name: row.name, dm_turn_started: row.dm_turn_started, created_by: row.created_by }
 }
 
 /** Live signal: calls onChange on a new message or a change to the table, and each time the

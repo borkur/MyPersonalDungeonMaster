@@ -8,11 +8,14 @@ from dm.main import create_app, web_origin
 from dm.tables import (
     AuthError,
     CreatedTable,
+    InvalidLink,
+    JoinLink,
     Member,
     NotAMember,
+    NotCreator,
     StorageError,
     StoredMessage,
-    TableNotFound,
+    TableClosed,
 )
 
 
@@ -27,7 +30,9 @@ class FakeStore:
     def __init__(self):
         self.calls = []
         self.fail = False
-        self.known = set()
+        self.tokens = {}  # token -> table id
+        self.closed = set()
+        self.creators = {}  # table id -> creator user id
         self.members = {}
         self.turn_started = set()
 
@@ -35,17 +40,54 @@ class FakeStore:
         if self.fail:
             raise StorageError("down")
         self.calls.append((name, user_id))
-        return CreatedTable(uuid.uuid4(), uuid.uuid4(), "2026-12-15T00:00:00+00:00")
+        table_id, token = uuid.uuid4(), uuid.uuid4()
+        self.tokens[token] = table_id
+        self.creators[table_id] = user_id
+        return CreatedTable(table_id, uuid.uuid4(), "2026-12-15T00:00:00+00:00", token)
 
-    def join_table(self, table_id, user_id, display_name):
+    def add_table(self, table_id, creator="someone-else"):
+        token = uuid.uuid4()
+        self.tokens[token] = table_id
+        self.creators[table_id] = creator
+        return token
+
+    def join_table(self, token, user_id, display_name):
         if self.fail:
             raise StorageError("down")
-        if table_id not in self.known:
-            raise TableNotFound()
+        table_id = self.tokens.get(token)
+        if table_id is None:
+            raise InvalidLink()
+        if table_id in self.closed and (table_id, user_id) not in self.members:
+            raise TableClosed()
         self.calls.append(("join", table_id, user_id, display_name))
         mid = self.members.setdefault((table_id, user_id), uuid.uuid4())
         return Member(mid, table_id, user_id, display_name, "2026-12-16T00:00:00+00:00")
 
+    def _link(self, table_id, user_id):
+        if self.fail:
+            raise StorageError("down")
+        if self.creators.get(table_id) != user_id:
+            raise NotCreator()
+        token = next(t for t, i in self.tokens.items() if i == table_id)
+        return token
+
+    def get_join_link(self, table_id, user_id):
+        token = self._link(table_id, user_id)
+        return JoinLink(token, table_id in self.closed)
+
+    def revoke_join_link(self, table_id, user_id):
+        old = self._link(table_id, user_id)
+        del self.tokens[old]
+        new = uuid.uuid4()
+        self.tokens[new] = table_id
+        self.calls.append(("revoke", table_id, user_id))
+        return JoinLink(new, table_id in self.closed)
+
+    def set_table_closed(self, table_id, user_id, closed):
+        token = self._link(table_id, user_id)
+        (self.closed.add if closed else self.closed.discard)(table_id)
+        self.calls.append(("close" if closed else "open", table_id, user_id))
+        return JoinLink(token, closed)
 
     def post_message(self, table_id, user_id, body):
         if self.fail:
@@ -78,12 +120,14 @@ def client(store=None):
 AUTH = {"Authorization": "Bearer good"}
 
 
-def test_create_returns_join_link_with_table_id():
+def test_create_returns_join_link_with_token_not_table_id():
     c, store = client()
     r = c.post("/tables", json={"name": "Friday group"}, headers=AUTH)
     assert r.status_code == 201
     body = r.json()
-    assert body["join_link"] == f"https://dm.example/join/{body['table_id']}"
+    (token,) = store.tokens
+    assert body["join_link"] == f"https://dm.example/join/{token}"
+    assert body["table_id"] not in body["join_link"]
     assert store.calls == [("Friday group", "11111111-1111-1111-1111-111111111111")]
 
 
@@ -119,60 +163,146 @@ def test_health():
 
 
 TID = uuid.uuid4()
+USER = "11111111-1111-1111-1111-111111111111"
+OTHER = "22222222-2222-2222-2222-222222222222"
+
+
+class OtherVerifier(FakeVerifier):
+    def verify(self, token):
+        return OTHER if token == "other" else super().verify(token)
 
 
 def joiner():
     store = FakeStore()
-    store.known.add(TID)
+    token = store.add_table(TID)
     c, _ = client(store)
-    return c, store
+    return c, store, token
 
 
 def test_join_returns_member_and_rejoin_renames():
-    c, store = joiner()
-    r1 = c.post(f"/tables/{TID}/members", json={"display_name": " Ayla "}, headers=AUTH)
+    c, store, tok = joiner()
+    r1 = c.post(f"/join/{tok}", json={"display_name": " Ayla "}, headers=AUTH)
     assert r1.status_code == 200
     assert r1.json()["display_name"] == "Ayla" and r1.json()["table_id"] == str(TID)
-    r2 = c.post(f"/tables/{TID}/members", json={"display_name": "Ayla B"}, headers=AUTH)
+    r2 = c.post(f"/join/{tok}", json={"display_name": "Ayla B"}, headers=AUTH)
     assert r2.json()["member_id"] == r1.json()["member_id"]
     assert r2.json()["display_name"] == "Ayla B"
     assert len(store.members) == 1
 
 
 def test_join_unsigned_is_401_and_stores_nothing():
-    c, store = joiner()
+    c, store, tok = joiner()
     body = {"display_name": "A"}
-    assert c.post(f"/tables/{TID}/members", json=body).status_code == 401
-    r = c.post(f"/tables/{TID}/members", json=body, headers={"Authorization": "Bearer bad"})
+    assert c.post(f"/join/{tok}", json=body).status_code == 401
+    r = c.post(f"/join/{tok}", json=body, headers={"Authorization": "Bearer bad"})
     assert r.status_code == 401 and r.json()["error"]["code"] == "unauthorized"
     assert store.calls == []
 
 
 def test_join_name_bounds():
-    c, store = joiner()
+    c, store, tok = joiner()
     for name in ("", "   ", "x" * 51):
-        r = c.post(f"/tables/{TID}/members", json={"display_name": name}, headers=AUTH)
+        r = c.post(f"/join/{tok}", json={"display_name": name}, headers=AUTH)
         assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_request"
-    r = c.post(f"/tables/{TID}/members", json={"display_name": "x" * 50}, headers=AUTH)
+    r = c.post(f"/join/{tok}", json={"display_name": "x" * 50}, headers=AUTH)
     assert r.status_code == 200
     assert len(store.calls) == 1
 
 
-def test_unknown_and_malformed_ids_give_same_404():
-    c, store = joiner()
-    a = c.post(f"/tables/{uuid.uuid4()}/members", json={"display_name": "A"}, headers=AUTH)
-    b = c.post("/tables/not-an-id/members", json={"display_name": "A"}, headers=AUTH)
-    assert a.status_code == b.status_code == 404
-    assert a.json() == b.json() and a.json()["error"]["code"] == "table_not_found"
-    assert store.calls == []
+def test_unknown_malformed_and_table_id_links_give_same_404():
+    c, store, _ = joiner()
+    results = [
+        c.post(f"/join/{t}", json={"display_name": "A"}, headers=AUTH)
+        for t in (uuid.uuid4(), "not-an-id", TID)  # TID: a bare table id
+    ]
+    assert all(r.status_code == 404 for r in results)
+    assert all(r.json() == results[0].json() for r in results)
+    assert results[0].json()["error"]["code"] == "invalid_link"
+    assert store.calls == [] and store.members == {}
 
 
 def test_join_storage_failure_is_503():
-    c, store = joiner()
+    c, store, tok = joiner()
     store.fail = True
-    r = c.post(f"/tables/{TID}/members", json={"display_name": "A"}, headers=AUTH)
+    r = c.post(f"/join/{tok}", json={"display_name": "A"}, headers=AUTH)
     assert r.status_code == 503 and r.json()["error"]["code"] == "storage_unavailable"
     assert "Traceback" not in r.text
+
+
+def created(c):
+    return c.post("/tables", json={"name": "T"}, headers=AUTH).json()
+
+
+def link_token(body):
+    return body["join_link"].rsplit("/", 1)[1]
+
+
+def test_revoke_returns_new_link_and_old_token_stops_working():
+    c, store = client()
+    t = created(c)
+    r = c.post(f"/tables/{t['table_id']}/join-link/revoke", headers=AUTH)
+    assert r.status_code == 200 and r.json()["closed"] is False
+    assert r.json()["join_link"] != t["join_link"]
+    old = c.post(f"/join/{link_token(t)}", json={"display_name": "A"}, headers=AUTH)
+    assert old.status_code == 404 and old.json()["error"]["code"] == "invalid_link"
+    new = c.post(f"/join/{link_token(r.json())}", json={"display_name": "A"}, headers=AUTH)
+    assert new.status_code == 200
+
+
+def test_get_join_link_returns_current_link_and_state():
+    c, _ = client()
+    t = created(c)
+    r = c.post(f"/tables/{t['table_id']}/join-link", headers=AUTH)
+    assert r.json() == {"join_link": t["join_link"], "closed": False}
+
+
+def test_close_refuses_new_guest_and_open_admits_them():
+    c, store = client()
+    t = created(c)
+    tid = t["table_id"]
+    assert c.post(f"/tables/{tid}/close", headers=AUTH).json()["closed"] is True
+    guest = {"Authorization": "Bearer other"}
+    c2 = TestClient(
+        create_app(store, OtherVerifier(), "https://dm.example/"), raise_server_exceptions=False
+    )
+    r = c2.post(f"/join/{link_token(t)}", json={"display_name": "G"}, headers=guest)
+    assert r.status_code == 403 and r.json()["error"]["code"] == "table_closed"
+    assert (uuid.UUID(tid), OTHER) not in store.members
+    assert c.post(f"/tables/{tid}/open", headers=AUTH).json()["closed"] is False
+    r = c2.post(f"/join/{link_token(t)}", json={"display_name": "G"}, headers=guest)
+    assert r.status_code == 200
+
+
+def test_member_can_rename_on_closed_table():
+    c, store = client()
+    t = created(c)
+    c.post(f"/join/{link_token(t)}", json={"display_name": "A"}, headers=AUTH)
+    c.post(f"/tables/{t['table_id']}/close", headers=AUTH)
+    r = c.post(f"/join/{link_token(t)}", json={"display_name": "B"}, headers=AUTH)
+    assert r.status_code == 200 and r.json()["display_name"] == "B"
+
+
+@pytest.mark.parametrize("path", ["join-link", "join-link/revoke", "close", "open"])
+def test_link_actions_creator_only(path):
+    c, store = client()
+    t = created(c)
+    before = (dict(store.tokens), set(store.closed), list(store.calls))
+    other = TestClient(
+        create_app(store, OtherVerifier(), "https://dm.example/"), raise_server_exceptions=False
+    )
+    for url in (f"/tables/{t['table_id']}/{path}", f"/tables/{uuid.uuid4()}/{path}", f"/tables/bad/{path}"):
+        r = other.post(url, headers={"Authorization": "Bearer other"})
+        assert r.status_code == 403 and r.json()["error"]["code"] == "not_creator"
+    assert (store.tokens, store.closed, store.calls) == before
+    assert c.post(f"/tables/{t['table_id']}/{path}").status_code == 401
+
+
+def test_link_actions_storage_failure_is_503():
+    c, store = client()
+    t = created(c)
+    store.fail = True
+    r = c.post(f"/tables/{t['table_id']}/close", headers=AUTH)
+    assert r.status_code == 503 and r.json()["error"]["code"] == "storage_unavailable"
 
 
 def test_cors_preflight_allowed_only_for_web_origin():
@@ -262,7 +392,6 @@ USER = "11111111-1111-1111-1111-111111111111"
 
 def member_table():
     store = FakeStore()
-    store.known.add(TID)
     store.members[(TID, USER)] = uuid.uuid4()
     c, _ = client(store)
     return c, store

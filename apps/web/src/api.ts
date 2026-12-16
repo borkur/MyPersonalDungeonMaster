@@ -50,10 +50,35 @@ export function createTable(name: string, token: string): Promise<CreatedTable> 
   return request<CreatedTable>('/tables', token, { name })
 }
 
-export function joinTable(tableId: string, displayName: string, token: string): Promise<void> {
-  return request<void>(`/tables/${encodeURIComponent(tableId)}/members`, token, {
+export interface JoinedMember {
+  table_id: string
+}
+
+export function joinTable(linkToken: string, displayName: string, token: string): Promise<JoinedMember> {
+  return request<JoinedMember>(`/join/${encodeURIComponent(linkToken)}`, token, {
     display_name: displayName,
   })
+}
+
+export interface JoinLinkInfo {
+  join_link: string
+  closed: boolean
+}
+
+export function getJoinLink(tableId: string, token: string): Promise<JoinLinkInfo> {
+  return request<JoinLinkInfo>(`/tables/${encodeURIComponent(tableId)}/join-link`, token, {})
+}
+
+export function revokeJoinLink(tableId: string, token: string): Promise<JoinLinkInfo> {
+  return request<JoinLinkInfo>(`/tables/${encodeURIComponent(tableId)}/join-link/revoke`, token, {})
+}
+
+export function setTableClosed(tableId: string, closed: boolean, token: string): Promise<JoinLinkInfo> {
+  return request<JoinLinkInfo>(
+    `/tables/${encodeURIComponent(tableId)}/${closed ? 'close' : 'open'}`,
+    token,
+    {},
+  )
 }
 
 export interface SentMessage {

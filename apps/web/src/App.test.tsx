@@ -13,13 +13,20 @@ function makeDeps(over: Partial<Deps> = {}): Deps {
       name: "Dragon's Rest",
       join_link: 'http://localhost:5173/join/t1',
     }),
-    joinTable: vi.fn().mockResolvedValue(undefined),
+    joinTable: vi.fn().mockResolvedValue('t1'),
+    getJoinLink: vi.fn().mockResolvedValue({ join_link: 'http://localhost:5173/join/tok1', closed: false }),
+    revokeJoinLink: vi.fn().mockResolvedValue({ join_link: 'http://localhost:5173/join/tok2', closed: false }),
+    setTableClosed: vi.fn().mockImplementation(async (_id: string, closed: boolean) => ({
+      join_link: 'http://localhost:5173/join/tok1',
+      closed,
+    })),
+    getUserId: vi.fn().mockResolvedValue('me'),
     listMembers: vi.fn().mockResolvedValue(['Borkur', 'Ayla']),
     findMyTable: vi.fn().mockResolvedValue(null),
     sendMessage: vi.fn().mockResolvedValue(undefined),
     startDmTurn: vi.fn().mockResolvedValue(undefined),
     listMessages: vi.fn().mockResolvedValue([]),
-    getTable: vi.fn().mockResolvedValue({ name: "Dragon's Rest", dm_turn_started: false }),
+    getTable: vi.fn().mockResolvedValue({ name: "Dragon's Rest", dm_turn_started: false, created_by: 'someone' }),
     subscribeTable: vi.fn().mockReturnValue(() => {}),
     ...over,
   }
@@ -95,7 +102,7 @@ describe('join', () => {
 
   it('E01-REQ-05 shows invalid-link error and no members list on 404', async () => {
     const deps = makeDeps({
-      joinTable: vi.fn().mockRejectedValue(new ApiError(404, 'table_not_found', 'No table matches this link.')),
+      joinTable: vi.fn().mockRejectedValue(new ApiError(404, 'invalid_link', 'No table matches this link.')),
     })
     render(<App deps={deps} path="/join/nope" />)
     await userEvent.type(await screen.findByLabelText('Display name'), 'Ayla')
@@ -155,7 +162,7 @@ describe('gaps found in review', () => {
 
   it('E01-REQ-05 disables Join after an invalid link', async () => {
     const deps = makeDeps({
-      joinTable: vi.fn().mockRejectedValue(new ApiError(404, 'table_not_found', 'No table matches this link.')),
+      joinTable: vi.fn().mockRejectedValue(new ApiError(404, 'invalid_link', 'No table matches this link.')),
     })
     render(<App deps={deps} path="/join/nope" />)
     await userEvent.type(await screen.findByLabelText('Display name'), 'Ayla')
@@ -354,5 +361,98 @@ describe('table channels', () => {
     const before = (deps.listMessages as any).mock.calls.length
     await userEvent.click(screen.getByRole('button', { name: 'Send' }))
     await vi.waitFor(() => expect((deps.listMessages as any).mock.calls.length).toBeGreaterThan(before))
+  })
+})
+
+describe('join link management', () => {
+  const creator = { getTable: vi.fn().mockResolvedValue({ name: 'T', dm_turn_started: false, created_by: 'me' }) }
+  const mine = { findMyTable: vi.fn().mockResolvedValue({ id: 't1', name: 'T' }) }
+
+  it('E02-REQ-30 shows the link and controls to the creator only', async () => {
+    render(<App deps={makeDeps({ ...mine, ...creator })} path="/" />)
+    expect(await screen.findByText('http://localhost:5173/join/tok1')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Revoke link' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Close table' })).toBeInTheDocument()
+  })
+
+  it('E02-REQ-30 hides the link and controls from another member', async () => {
+    const deps = makeDeps(mine)
+    render(<App deps={deps} path="/" />)
+    expect(await screen.findByText('Borkur')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Revoke link' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Close table' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/\/join\//)).not.toBeInTheDocument()
+    expect(deps.getJoinLink).not.toHaveBeenCalled()
+  })
+
+  it('E02-REQ-24 shows the creator the new link after a revoke', async () => {
+    const deps = makeDeps({ ...mine, ...creator })
+    render(<App deps={deps} path="/" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Revoke link' }))
+    expect(await screen.findByText('http://localhost:5173/join/tok2')).toBeInTheDocument()
+    expect(screen.queryByText('http://localhost:5173/join/tok1')).not.toBeInTheDocument()
+    expect(deps.revokeJoinLink).toHaveBeenCalledWith('t1')
+  })
+
+  it('E02-REQ-26 the creator closes and opens the table', async () => {
+    const deps = makeDeps({ ...mine, ...creator })
+    render(<App deps={deps} path="/" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Close table' }))
+    expect(deps.setTableClosed).toHaveBeenLastCalledWith('t1', true)
+    await userEvent.click(await screen.findByRole('button', { name: 'Open table' }))
+    expect(deps.setTableClosed).toHaveBeenLastCalledWith('t1', false)
+    expect(await screen.findByRole('button', { name: 'Close table' })).toBeInTheDocument()
+  })
+
+  it('E02-REQ-27 shows a closed-table error and no members when joining a closed table', async () => {
+    const deps = makeDeps({
+      joinTable: vi.fn().mockRejectedValue(new ApiError(403, 'table_closed', 'closed')),
+    })
+    render(<App deps={deps} path="/join/tok1" />)
+    await userEvent.type(await screen.findByLabelText('Display name'), 'Ayla')
+    await userEvent.click(screen.getByRole('button', { name: 'Join' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('closed')
+    expect(screen.getByRole('button', { name: 'Join' })).toBeDisabled()
+    expect(deps.listMembers).not.toHaveBeenCalled()
+  })
+
+  it('E02-REQ-25 joins by the link token and opens the returned table', async () => {
+    const deps = makeDeps({ joinTable: vi.fn().mockResolvedValue('t9') })
+    render(<App deps={deps} path="/join/tok1" />)
+    await userEvent.type(await screen.findByLabelText('Display name'), 'Ayla')
+    await userEvent.click(screen.getByRole('button', { name: 'Join' }))
+    await screen.findByText('Borkur')
+    expect(deps.joinTable).toHaveBeenCalledWith('tok1', 'Ayla')
+    expect(deps.getTable).toHaveBeenCalledWith('t9')
+  })
+
+  it('E02-REQ-24 a revoke from the create flow leaves only the new link on screen', async () => {
+    const deps = makeDeps({
+      createTable: vi.fn().mockResolvedValue({
+        table_id: 't1',
+        name: 'T',
+        join_link: 'http://localhost:5173/join/tok1',
+      }),
+      getTable: vi.fn().mockResolvedValue({ name: 'T', dm_turn_started: false, created_by: 'me' }),
+    })
+    render(<App deps={deps} path="/" />)
+    await userEvent.type(await screen.findByLabelText('Table name'), 'T')
+    await userEvent.click(screen.getByRole('button', { name: 'Create table' }))
+    await userEvent.type(await screen.findByLabelText('Display name'), 'Host')
+    await userEvent.click(screen.getByRole('button', { name: 'Join' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Revoke link' }))
+    expect(await screen.findByText('http://localhost:5173/join/tok2')).toBeInTheDocument()
+    expect(screen.queryByText('http://localhost:5173/join/tok1')).not.toBeInTheDocument()
+  })
+
+  it('E02-REQ-29 a link outage still shows the table without the controls', async () => {
+    const deps = makeDeps({
+      ...mine,
+      ...creator,
+      getJoinLink: vi.fn().mockRejectedValue(new NetworkError()),
+    })
+    render(<App deps={deps} path="/" />)
+    expect(await screen.findByText('Borkur')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Revoke link' })).not.toBeInTheDocument()
   })
 })

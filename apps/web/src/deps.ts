@@ -4,7 +4,12 @@ import * as session from './session'
 export interface Deps {
   ensureSession(): Promise<void>
   createTable(name: string): Promise<api.CreatedTable>
-  joinTable(tableId: string, displayName: string): Promise<void>
+  /** Joins by the link's token; resolves to the table id. */
+  joinTable(linkToken: string, displayName: string): Promise<string>
+  getJoinLink(tableId: string): Promise<api.JoinLinkInfo>
+  revokeJoinLink(tableId: string): Promise<api.JoinLinkInfo>
+  setTableClosed(tableId: string, closed: boolean): Promise<api.JoinLinkInfo>
+  getUserId(): Promise<string>
   listMembers(tableId: string): Promise<string[]>
   findMyTable(): Promise<session.MyTable | null>
   sendMessage(tableId: string, body: string): Promise<void>
@@ -19,7 +24,12 @@ export const liveDeps: Deps = {
     await session.getAccessToken()
   },
   createTable: async (name) => api.createTable(name, await session.getAccessToken()),
-  joinTable: async (id, name) => api.joinTable(id, name, await session.getAccessToken()),
+  joinTable: async (linkToken, name) =>
+    (await api.joinTable(linkToken, name, await session.getAccessToken())).table_id,
+  getJoinLink: async (id) => api.getJoinLink(id, await session.getAccessToken()),
+  revokeJoinLink: async (id) => api.revokeJoinLink(id, await session.getAccessToken()),
+  setTableClosed: async (id, closed) => api.setTableClosed(id, closed, await session.getAccessToken()),
+  getUserId: session.getUserId,
   listMembers: session.listMembers,
   findMyTable: session.findMyTable,
   sendMessage: async (id, body) => {
