@@ -29,6 +29,27 @@ describe('create', () => {
     expect(deps.createTable).toHaveBeenCalledWith("Dragon's Rest")
   })
 
+  it('E01-REQ-02 a second create resets the name form and members list', async () => {
+    const deps = makeDeps({
+      createTable: vi
+        .fn()
+        .mockResolvedValueOnce({ table_id: 't1', name: 'A', join_link: 'http://localhost:5173/join/t1' })
+        .mockResolvedValueOnce({ table_id: 't2', name: 'B', join_link: 'http://localhost:5173/join/t2' }),
+    })
+    render(<App deps={deps} path="/" />)
+    await userEvent.type(screen.getByLabelText('Table name'), 'A')
+    await userEvent.click(screen.getByRole('button', { name: 'Create table' }))
+    await userEvent.type(await screen.findByLabelText('Display name'), 'Ayla')
+    await userEvent.click(screen.getByRole('button', { name: 'Join' }))
+    expect(await screen.findByText('Borkur')).toBeInTheDocument()
+    await userEvent.clear(screen.getByLabelText('Table name'))
+    await userEvent.type(screen.getByLabelText('Table name'), 'B')
+    await userEvent.click(screen.getByRole('button', { name: 'Create table' }))
+    expect(await screen.findByText('http://localhost:5173/join/t2')).toBeInTheDocument()
+    expect(screen.queryByText('Borkur')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Display name')).toHaveValue('')
+  })
+
   it('E01-REQ-02 shows the error and no link on failure', async () => {
     const deps = makeDeps({
       createTable: vi.fn().mockRejectedValue(new ApiError(503, 'storage_unavailable', 'Storage is unavailable.')),

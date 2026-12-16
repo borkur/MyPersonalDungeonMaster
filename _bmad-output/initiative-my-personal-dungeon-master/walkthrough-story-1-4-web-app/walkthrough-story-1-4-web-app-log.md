@@ -52,3 +52,29 @@ Session: unavailable · Timestamp: 2026-12-16
 - Action: bmad-code-review of api.ts, session.ts, deps.ts (4 lenses)
 - Result: 2 patches applied: tests for api/session/deps (16 new tests, 23 total pass), session read error no longer creates a new anonymous user. 17 rejected. Findings in the plan Code Review section.
 - Open: block 3 not yet accepted; changes uncommitted
+
+## 8 — block 3 — accepted
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Result: review patches committed (not pushed); user marked block 3 done
+
+## 9 — block 4 — draw
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Action: drew JoinPanel state diagram (state-join-panel.html); user gave standing permission to draw without asking
+
+## 10 — block 4 — second opinion
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Action: fresh subagent read App.tsx against requirements
+- Result: requirements met on happy and failure paths. Open: (1) JoinPanel has no key, so a second create on the same screen keeps the old name and members list (App.tsx:112, verified by reading); (2) join ok but members read fails shows error, rejoin is idempotent (already triaged low, story 2 upsert); (3) invalid link stays disabled until reload, matches intent; (4) UTF-16 length, already rejected low.
+- Open: user decides whether to fix (1) with key={created.table_id}
+
+## 11 — block 4 — fixed and accepted
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Result: fixed stale JoinPanel after second create with key={created.table_id}; new test fails without the fix, passes with it (24 tests). Other second-opinion items accepted as-is. User marked block 4 done. Uncommitted.

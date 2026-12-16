@@ -1,8 +1,10 @@
 import uuid
 
+import pytest
+
 from fastapi.testclient import TestClient
 
-from dm.main import create_app
+from dm.main import create_app, web_origin
 from dm.tables import AuthError, CreatedTable, Member, StorageError, TableNotFound
 
 
@@ -154,3 +156,23 @@ def test_cors_preflight_allowed_only_for_web_origin():
     bad = c.options("/tables", headers={**headers, "Origin": "https://evil.example"})
     assert bad.status_code == 400
     assert "access-control-allow-origin" not in bad.headers
+
+
+@pytest.mark.parametrize(
+    "base,origin",
+    [
+        ("http://localhost:5173", "http://localhost:5173"),
+        ("https://dm.example/", "https://dm.example"),
+        ("https://Host.Example/app/", "https://host.example"),
+        ("https://dm.example:443", "https://dm.example"),
+        ("http://dm.example:80/x", "http://dm.example"),
+        ("https://dm.example:8443/x", "https://dm.example:8443"),
+    ],
+)
+def test_web_origin_is_scheme_host_port_only(base, origin):
+    assert web_origin(base) == origin
+
+
+def test_web_origin_rejects_a_relative_url():
+    with pytest.raises(ValueError):
+        web_origin("dm.example/app")

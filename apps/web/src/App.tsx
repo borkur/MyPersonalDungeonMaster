@@ -109,7 +109,7 @@ function CreateScreen({ deps }: { deps: Deps }) {
             Share this link: <a href={created.join_link}>{created.join_link}</a>
           </p>
           <h2>Your name at the table</h2>
-          <JoinPanel tableId={created.table_id} deps={deps} />
+          <JoinPanel key={created.table_id} tableId={created.table_id} deps={deps} />
         </section>
       )}
     </main>

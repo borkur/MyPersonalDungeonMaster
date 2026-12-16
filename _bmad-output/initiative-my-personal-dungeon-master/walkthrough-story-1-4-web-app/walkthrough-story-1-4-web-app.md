@@ -1,13 +1,13 @@
 # Walkthrough: story 1.4, players create and join tables in the web app
 
-Target: commits `95e3abf..b53e9f0` on `main` (pushed). Current block: 3.
+Target: commits `95e3abf..b53e9f0` on `main` (pushed). Current block: 6.
 
 - [x] **1. Intent**
 - [x] **2. Broad strokes**
-- [ ] **3. Slice: the web app talks to the DM service and Supabase** — current
-- [ ] **4. Slice: the two screens**
-- [ ] **5. Slice: CORS on the DM service**
-- [ ] **6. Slice: tests**
+- [x] **3. Slice: the web app talks to the DM service and Supabase**
+- [x] **4. Slice: the two screens**
+- [x] **5. Slice: CORS on the DM service**
+- [ ] **6. Slice: tests** — current
 - [ ] **7. Periphery**
 
 ## 1. Intent

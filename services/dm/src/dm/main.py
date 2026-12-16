@@ -3,6 +3,7 @@
 import json
 import logging
 import sys
+from urllib.parse import urlsplit
 from uuid import UUID
 from datetime import datetime, timezone
 
@@ -90,6 +91,21 @@ def bearer_token(request: Request) -> str | None:
     return token.strip()
 
 
+def web_origin(base_url: str) -> str:
+    """The browser Origin for a base URL: scheme://host[:port], lowercased,
+    with no path and no default port, as browsers send it."""
+    parts = urlsplit(base_url.strip())
+    scheme = parts.scheme.lower()
+    host = (parts.hostname or "").lower()
+    if not scheme or not host:
+        raise ValueError(f"PUBLIC_BASE_URL is not an absolute URL: {base_url!r}")
+    if ":" in host:
+        host = f"[{host}]"
+    default = {"http": 80, "https": 443}.get(scheme)
+    port = parts.port
+    return f"{scheme}://{host}" + (f":{port}" if port and port != default else "")
+
+
 def create_app(
     store: TableStore | None = None,
     verifier: TokenVerifier | None = None,
@@ -108,7 +124,7 @@ def create_app(
     app = FastAPI(title="DM service")
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[public_base_url.rstrip("/")],
+        allow_origins=[web_origin(public_base_url)],
         allow_methods=["POST", "GET"],
         allow_headers=["Authorization", "Content-Type"],
     )
