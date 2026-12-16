@@ -49,14 +49,29 @@ refine = true
 [[entry]]
 id = 3
 type = "story"
-title = "The app installs on a phone and a returning member finds their table"
-description = "The deployed app installs on a phone, and a member who reopens it on the same device lands back in their table. A person chooses and sets up the hosting."
-verify = "On the deployed site, install the app on a phone, close and reopen it, and find the same table and membership."
+title = "An installable app shows a returning member their table"
+description = "The web app meets installability criteria, and a member who reopens it on the same device lands straight in their table. Built and checked locally; hosting is the next story."
+verify = "Build and serve the app locally, see it offered for install, join a table, close and reopen it, and find the same table and members."
 covers = ["E01-REQ-01", "E01-REQ-07"]
 okrs = ["OKR-1"]
 invariants = []
 context = ["_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md"]
 after = [4]
-hitl = true
+hitl = false
 risk = "low"
+refine = true
+
+[[entry]]
+id = 5
+type = "story"
+title = "The app is hosted on Cloud Run and installs on a phone"
+description = "The web app, the DM service and a hosted Supabase project run in the cloud, and the deployed app installs on a phone and restores a returning member's table. A person creates the accounts and projects and runs the first deploy."
+verify = "On the deployed site, install the app on a phone, close and reopen it, and find the same table and membership."
+covers = ["E01-REQ-01", "E01-REQ-03", "E01-REQ-07"]
+okrs = ["OKR-1"]
+invariants = []
+context = ["_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md"]
+after = [3]
+hitl = true
+risk = "medium"
 refine = true
