@@ -117,12 +117,14 @@ test('findMyTable throws when the read fails', async () => {
   await expect(findMyTable()).rejects.toThrow('Could not load your table')
 })
 
-test('listMessages reads the table messages oldest first with sender names', async () => {
+test('listMessages reads the newest messages, returns them oldest first, with sender names', async () => {
+  const limit = vi.fn()
   eq.mockReturnValue({ order })
-  order.mockResolvedValue({
+  order.mockReturnValue({ limit })
+  limit.mockResolvedValue({
     data: [
-      { id: '1', body: 'hi', created_at: 'c1', member: { display_name: 'Ayla' } },
       { id: '2', body: 'yo', created_at: 'c2', member: null },
+      { id: '1', body: 'hi', created_at: 'c1', member: { display_name: 'Ayla' } },
     ],
     error: null,
   })
@@ -131,13 +133,15 @@ test('listMessages reads the table messages oldest first with sender names', asy
   expect(from).toHaveBeenCalledWith('message')
   expect(select).toHaveBeenCalledWith('id, body, created_at, member(display_name)')
   expect(eq).toHaveBeenCalledWith('game_table_id', 't1')
-  expect(order).toHaveBeenCalledWith('created_at', { ascending: true })
+  expect(order).toHaveBeenCalledWith('created_at', { ascending: false })
+  expect(limit).toHaveBeenCalledWith(1000)
+  expect(out.map((m) => m.id)).toEqual(['1', '2'])
   expect(out.map((m) => m.sender)).toEqual(['Ayla', ''])
 })
 
 test('listMessages throws on a read error', async () => {
   eq.mockReturnValue({ order })
-  order.mockResolvedValue({ data: null, error: new Error('x') })
+  order.mockReturnValue({ limit: vi.fn().mockResolvedValue({ data: null, error: new Error('x') }) })
   const { listMessages } = await load()
   await expect(listMessages('t1')).rejects.toThrow('Could not load the messages')
 })
@@ -181,6 +185,12 @@ test('subscribeTable registers both filters, signals changes and unsubscribes', 
   expect(subscribe).toHaveBeenCalled()
   for (const call of on.mock.calls) call[2]({ new: {} })
   expect(onChange).toHaveBeenCalledTimes(2)
+  // each (re)connect re-reads; other statuses do not
+  const status = subscribe.mock.calls[0][0]
+  status('CHANNEL_ERROR')
+  expect(onChange).toHaveBeenCalledTimes(2)
+  status('SUBSCRIBED')
+  expect(onChange).toHaveBeenCalledTimes(3)
   off()
   expect(removeChannel).toHaveBeenCalledWith(fakeChannel)
 })

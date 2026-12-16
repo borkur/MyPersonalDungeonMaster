@@ -68,16 +68,19 @@ export interface TableMessage {
   sender: string
 }
 
-/** Read-only; oldest first. The sender name comes from the member join. */
+export const MESSAGE_LIMIT = 1000 // the service's PostgREST max_rows; the newest are kept past it
+
+/** Read-only; oldest first, the newest MESSAGE_LIMIT. The sender name comes from the member join. */
 export async function listMessages(tableId: string): Promise<TableMessage[]> {
   const { data, error } = await supabase()
     .from('message')
     .select('id, body, created_at, member(display_name)')
     .eq('game_table_id', tableId)
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: false })
+    .limit(MESSAGE_LIMIT)
   if (error) throw new Error('Could not load the messages.')
   type Row = { id: string; body: string; created_at: string; member: { display_name: string } | null }
-  return ((data ?? []) as unknown as Row[]).map((r) => ({
+  return ((data ?? []) as unknown as Row[]).reverse().map((r) => ({
     id: r.id,
     body: r.body,
     created_at: r.created_at,
@@ -102,7 +105,8 @@ export async function getTable(tableId: string): Promise<TableInfo> {
   return { name: row.name, dm_turn_started: row.dm_turn_started }
 }
 
-/** Live signal: calls onChange on a new message or a change to the table. Returns an unsubscribe. */
+/** Live signal: calls onChange on a new message or a change to the table, and each time the
+ * channel (re)connects, so anything missed while it was down is re-read. Returns an unsubscribe. */
 export function subscribeTable(tableId: string, onChange: () => void): () => void {
   const sb = supabase()
   const channel = sb
@@ -117,7 +121,9 @@ export function subscribeTable(tableId: string, onChange: () => void): () => voi
       { event: 'UPDATE', schema: 'public', table: 'game_table', filter: `id=eq.${tableId}` },
       () => onChange(),
     )
-    .subscribe()
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') onChange()
+    })
   return () => {
     void sb.removeChannel(channel)
   }
