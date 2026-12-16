@@ -46,3 +46,12 @@ Session: unavailable · Timestamp: 2026-12-16
 Session: unavailable · Timestamp: 2026-12-16
 
 - Result: user confirmed reopen history, DM's turn notice in both profiles, and the empty-message error work. Local services stopped, rest-version restored to v17.1. Block 2 accepted.
+
+## 7 — block 3 database — test
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Action: reset local Supabase; ran the 10 integration tests; probed the database directly with psql.
+- Result: 10 integration tests pass. Probes: one read policy (`message_table_scope_read`); `authenticated` has SELECT only, `service_role` full; `message` and `game_table` are in the Realtime publication; an unknown table raises DM403; a 2001-character body is rejected by the check; `start_dm_turn` sets the flag, a following `post_message` clears it and stores the message.
+- Not tested: Realtime delivery under RLS as a rule (only seen working in the manual drive); an update with the flag already false firing no Realtime event.
+- Evidence: services/dm/tests/test_integration.py. Supabase stopped, rest-version restored to v17.1.
