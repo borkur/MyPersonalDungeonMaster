@@ -33,7 +33,7 @@ The DM judges each shared message from story 1 and keeps game-relevant talk; whe
 - **E02-REQ-17 — Answer controls:** WHILE a question about a member's message is open, the web app shall give that member yes and no answer controls.
 - **E02-REQ-17 — Speaker answers (INV-10):** WHEN the speaker answers a side-chat question, the DM service shall keep the message as table talk only if the answer says it is game-relevant.
 - **E02-REQ-18 — Others cannot answer:** IF a member other than the speaker answers a side-chat question, THEN the DM service shall ignore the answer and return an error.
-- **E02-REQ-19 — Judge failure:** IF the model call fails or returns an invalid result, THEN the DM service shall treat the message as unsure and ask in the side chat.
+- **E02-REQ-19 — Judge failure:** IF the model call fails or returns an invalid result, THEN the DM service shall treat the message as unsure and ask the table.
 - **E02-REQ-20 — Unanswered keeps nothing (INV-10):** WHILE a side-chat question is unanswered, the DM service shall keep nothing of that message as table talk.
 
 ## Invariants & Boundaries
