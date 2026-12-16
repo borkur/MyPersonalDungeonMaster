@@ -17,6 +17,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from dm.config import Settings
 from dm.tables import (
     AuthError,
+    NotAMember,
     StorageError,
     TableNotFound,
     SupabaseTableStore,
@@ -82,6 +83,17 @@ class JoinTableRequest(BaseModel):
         if not v or len(v) > 50:
             raise ValueError("display_name must be 1 to 50 characters")
         return v
+
+
+class PostMessageRequest(BaseModel):
+    body: str
+
+    @field_validator("body")
+    @classmethod
+    def _body_bounds(cls, v: str) -> str:
+        if not v.strip() or len(v) > 2000 or "\x00" in v:
+            raise ValueError("body must be 1 to 2000 characters")
+        return v  # stored exactly as sent
 
 
 def bearer_token(request: Request) -> str | None:
@@ -199,6 +211,56 @@ def create_app(
             "display_name": member.display_name,
             "created_at": member.created_at,
         }
+
+    def _table_action(table_id: str, request: Request, action):
+        token = bearer_token(request)
+        if token is None:
+            return error_response(401, "unauthorized", "A bearer access token is required.")
+        try:
+            user_id = verifier.verify(token)
+            try:
+                parsed_id = UUID(table_id)
+            except ValueError:
+                raise NotAMember() from None
+            return action(parsed_id, user_id)
+        except AuthError:
+            return error_response(401, "unauthorized", "The access token is not valid.")
+        except NotAMember:
+            return error_response(403, "not_a_member", "You are not a member of this table.")
+        except StorageError as exc:
+            log.error("storage_failure", extra={"fields": {"error": str(exc)}})
+            return error_response(503, "storage_unavailable", "Storage is unavailable. Try again later.")
+
+    @app.post("/tables/{table_id}/messages", status_code=201)
+    def post_message(table_id: str, body: PostMessageRequest, request: Request):
+        def act(parsed_id: UUID, user_id: str):
+            msg = store.post_message(parsed_id, user_id, body.body)
+            log.info(
+                "message_posted",
+                extra={"fields": {"table_id": str(msg.table_id), "scope": msg.scope}},
+            )
+            return JSONResponse(
+                status_code=201,
+                content={
+                    "message_id": str(msg.message_id),
+                    "table_id": str(msg.table_id),
+                    "member_id": str(msg.member_id),
+                    "scope": msg.scope,
+                    "body": msg.body,
+                    "created_at": msg.created_at,
+                },
+            )
+
+        return _table_action(table_id, request, act)
+
+    @app.post("/tables/{table_id}/dm-turn")
+    def start_dm_turn(table_id: str, request: Request):
+        def act(parsed_id: UUID, user_id: str):
+            store.start_dm_turn(parsed_id, user_id)
+            log.info("dm_turn_started", extra={"fields": {"table_id": str(parsed_id)}})
+            return {"dm_turn_started": True}
+
+        return _table_action(table_id, request, act)
 
     return app
 

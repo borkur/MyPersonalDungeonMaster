@@ -1,7 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
-vi.mock('./api', () => ({ createTable: vi.fn(), joinTable: vi.fn() }))
-vi.mock('./session', () => ({ getAccessToken: vi.fn(), listMembers: vi.fn(), findMyTable: vi.fn() }))
+vi.mock('./api', () => ({ createTable: vi.fn(), joinTable: vi.fn(), sendMessage: vi.fn(), startDmTurn: vi.fn() }))
+vi.mock('./session', () => ({ getAccessToken: vi.fn(), listMembers: vi.fn(), findMyTable: vi.fn(),
+  listMessages: vi.fn(), getTable: vi.fn(), subscribeTable: vi.fn() }))
 
 import * as api from './api'
 import * as session from './session'
@@ -35,4 +36,11 @@ test('listMembers reads through the session module', async () => {
 test('findMyTable reads through the session module', async () => {
   vi.mocked(session.findMyTable).mockResolvedValue({ id: 't1', name: 'T' })
   expect(await liveDeps.findMyTable()).toEqual({ id: 't1', name: 'T' })
+})
+
+test('sendMessage and startDmTurn pass the table id and the token', async () => {
+  await liveDeps.sendMessage('t1', 'hi')
+  expect(api.sendMessage).toHaveBeenCalledWith('t1', 'hi', 'tok')
+  await liveDeps.startDmTurn('t1')
+  expect(api.startDmTurn).toHaveBeenCalledWith('t1', 'tok')
 })

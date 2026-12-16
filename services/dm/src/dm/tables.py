@@ -17,6 +17,20 @@ class TableNotFound(Exception):
     """No table has this identifier."""
 
 
+class NotAMember(Exception):
+    """The user is not a member of this table (or the table does not exist)."""
+
+
+@dataclass(frozen=True)
+class StoredMessage:
+    message_id: UUID
+    table_id: UUID
+    member_id: UUID
+    scope: str
+    body: str
+    created_at: str
+
+
 @dataclass(frozen=True)
 class Member:
     member_id: UUID
@@ -37,6 +51,10 @@ class TableStore(Protocol):
     def create_table(self, name: str, user_id: str) -> CreatedTable: ...
 
     def join_table(self, table_id: UUID, user_id: str, display_name: str) -> Member: ...
+
+    def post_message(self, table_id: UUID, user_id: str, body: str) -> StoredMessage: ...
+
+    def start_dm_turn(self, table_id: UUID, user_id: str) -> bool: ...
 
 
 class TokenVerifier(Protocol):
@@ -90,6 +108,37 @@ class SupabaseTableStore:
         except Exception as exc:
             if getattr(exc, "code", None) == "DM404":
                 raise TableNotFound() from None
+            raise StorageError(type(exc).__name__) from None
+
+    def post_message(self, table_id: UUID, user_id: str, body: str) -> StoredMessage:
+        try:
+            res = self._client.rpc(
+                "post_message",
+                {"p_table_id": str(table_id), "p_user_id": user_id, "p_body": body},
+            ).execute()
+            row = res.data[0] if isinstance(res.data, list) else res.data
+            return StoredMessage(
+                UUID(row["message_id"]),
+                UUID(row["game_table_id"]),
+                UUID(row["member_id"]),
+                row["scope"],
+                row["body"],
+                row["created_at"],
+            )
+        except Exception as exc:
+            if getattr(exc, "code", None) == "DM403":
+                raise NotAMember() from None
+            raise StorageError(type(exc).__name__) from None
+
+    def start_dm_turn(self, table_id: UUID, user_id: str) -> bool:
+        try:
+            self._client.rpc(
+                "start_dm_turn", {"p_table_id": str(table_id), "p_user_id": user_id}
+            ).execute()
+            return True
+        except Exception as exc:
+            if getattr(exc, "code", None) == "DM403":
+                raise NotAMember() from None
             raise StorageError(type(exc).__name__) from None
 
 

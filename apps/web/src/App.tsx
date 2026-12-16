@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError } from './api'
 import type { Deps } from './deps'
 
@@ -14,11 +14,129 @@ export function validName(raw: string, max: number): string | null {
   return name.length >= 1 && name.length <= max ? name : null
 }
 
+function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
+  type Data = {
+    name: string
+    dmTurn: boolean
+    members: string[]
+    messages: { id: string; body: string; sender: string }[]
+  }
+  const [data, setData] = useState<Data | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [text, setText] = useState('')
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const latest = useRef(0)
+  const reload = useRef<() => Promise<void>>(async () => {})
+
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      const mine = ++latest.current
+      try {
+        const [info, members, messages] = await Promise.all([
+          deps.getTable(tableId),
+          deps.listMembers(tableId),
+          deps.listMessages(tableId),
+        ])
+        if (cancelled || mine !== latest.current) return
+        setData({ name: info.name, dmTurn: info.dm_turn_started, members, messages })
+        setLoadError(null)
+      } catch (e) {
+        if (!cancelled && mine === latest.current) setLoadError(errorMessage(e))
+      }
+    }
+    reload.current = load
+    const unsubscribe = deps.subscribeTable(tableId, () => void load())
+    void load()
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [deps, tableId, attempt])
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault()
+    if (!text.trim() || [...text].length > 2000) {
+      setActionError('Enter a message of 1 to 2000 characters.')
+      return
+    }
+    setActionError(null)
+    setBusy(true)
+    try {
+      await deps.sendMessage(tableId, text)
+      setText('')
+      await reload.current()
+    } catch (err) {
+      setActionError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function dmTurn() {
+    setActionError(null)
+    try {
+      await deps.startDmTurn(tableId)
+      await reload.current()
+    } catch (err) {
+      setActionError(errorMessage(err))
+    }
+  }
+
+  if (!data) {
+    return loadError ? (
+      <div>
+        <p role="alert">{loadError}</p>
+        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+          Retry
+        </button>
+      </div>
+    ) : (
+      <p>Loading your table...</p>
+    )
+  }
+  return (
+    <div>
+      <h1>{data.name}</h1>
+      <ul aria-label="Members">
+        {data.members.map((m, i) => (
+          <li key={i}>{m || '(unnamed)'}</li>
+        ))}
+      </ul>
+      <ul aria-label="Messages">
+        {data.messages.map((m) => (
+          <li key={m.id}>
+            <strong>{m.sender || '(unnamed)'}</strong> {m.body}
+          </li>
+        ))}
+      </ul>
+      {data.dmTurn && <p role="status">The DM is acting.</p>}
+      {loadError && <p role="alert">{loadError}</p>}
+      <form onSubmit={send}>
+        <label>
+          Message
+          <input value={text} onChange={(e) => setText(e.target.value)} />
+        </label>
+        <button type="submit" disabled={busy}>
+          Send
+        </button>
+      </form>
+      <button type="button" onClick={dmTurn}>
+        DM's turn
+      </button>
+      {actionError && <p role="alert">{actionError}</p>}
+    </div>
+  )
+}
+
 function JoinPanel({ tableId, deps }: { tableId: string; deps: Deps }) {
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [invalid, setInvalid] = useState(false)
-  const [members, setMembers] = useState<string[] | null>(null)
+  const [joined, setJoined] = useState(false)
   const [busy, setBusy] = useState(false)
 
   async function submit(e: React.FormEvent) {
@@ -32,7 +150,7 @@ function JoinPanel({ tableId, deps }: { tableId: string; deps: Deps }) {
     setBusy(true)
     try {
       await deps.joinTable(tableId, clean)
-      setMembers(await deps.listMembers(tableId))
+      setJoined(true)
       setInvalid(false)
     } catch (err) {
       setInvalid(err instanceof ApiError && err.code === 'table_not_found')
@@ -54,13 +172,7 @@ function JoinPanel({ tableId, deps }: { tableId: string; deps: Deps }) {
         </button>
       </form>
       {error && <p role="alert">{error}</p>}
-      {members && !invalid && (
-        <ul aria-label="Members">
-          {members.map((m, i) => (
-            <li key={i}>{m || '(unnamed)'}</li>
-          ))}
-        </ul>
-      )}
+      {joined && !invalid && <TableView tableId={tableId} deps={deps} />}
     </div>
   )
 }
@@ -139,7 +251,7 @@ function JoinScreen({ tableId, deps }: { tableId: string; deps: Deps }) {
 type RootState =
   | { kind: 'loading' }
   | { kind: 'create' }
-  | { kind: 'table'; name: string; members: string[] }
+  | { kind: 'table'; id: string }
   | { kind: 'error'; message: string }
 
 function RootScreen({ deps }: { deps: Deps }) {
@@ -153,8 +265,7 @@ function RootScreen({ deps }: { deps: Deps }) {
       try {
         const table = await deps.findMyTable()
         if (!table) return cancelled || setState({ kind: 'create' })
-        const members = await deps.listMembers(table.id)
-        if (!cancelled) setState({ kind: 'table', name: table.name, members })
+        if (!cancelled) setState({ kind: 'table', id: table.id })
       } catch (e) {
         if (!cancelled) setState({ kind: 'error', message: errorMessage(e) })
       }
@@ -176,16 +287,7 @@ function RootScreen({ deps }: { deps: Deps }) {
           </button>
         </>
       )}
-      {state.kind === 'table' && (
-        <>
-          <h1>{state.name}</h1>
-          <ul aria-label="Members">
-            {state.members.map((m, i) => (
-              <li key={i}>{m || '(unnamed)'}</li>
-            ))}
-          </ul>
-        </>
-      )}
+      {state.kind === 'table' && <TableView tableId={state.id} deps={deps} />}
     </main>
   )
 }

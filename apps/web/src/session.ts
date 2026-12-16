@@ -60,3 +60,65 @@ export async function findMyTable(): Promise<MyTable | null> {
   const row = ((data ?? []) as unknown as { game_table: { id: string; name: string } | null }[])[0]
   return row?.game_table ? { id: row.game_table.id, name: row.game_table.name } : null
 }
+
+export interface TableMessage {
+  id: string
+  body: string
+  created_at: string
+  sender: string
+}
+
+/** Read-only; oldest first. The sender name comes from the member join. */
+export async function listMessages(tableId: string): Promise<TableMessage[]> {
+  const { data, error } = await supabase()
+    .from('message')
+    .select('id, body, created_at, member(display_name)')
+    .eq('game_table_id', tableId)
+    .order('created_at', { ascending: true })
+  if (error) throw new Error('Could not load the messages.')
+  type Row = { id: string; body: string; created_at: string; member: { display_name: string } | null }
+  return ((data ?? []) as unknown as Row[]).map((r) => ({
+    id: r.id,
+    body: r.body,
+    created_at: r.created_at,
+    sender: r.member?.display_name ?? '',
+  }))
+}
+
+export interface TableInfo {
+  name: string
+  dm_turn_started: boolean
+}
+
+/** Read-only. */
+export async function getTable(tableId: string): Promise<TableInfo> {
+  const { data, error } = await supabase()
+    .from('game_table')
+    .select('name, dm_turn_started')
+    .eq('id', tableId)
+    .single()
+  if (error || !data) throw new Error('Could not load the table.')
+  const row = data as unknown as TableInfo
+  return { name: row.name, dm_turn_started: row.dm_turn_started }
+}
+
+/** Live signal: calls onChange on a new message or a change to the table. Returns an unsubscribe. */
+export function subscribeTable(tableId: string, onChange: () => void): () => void {
+  const sb = supabase()
+  const channel = sb
+    .channel(`table-${tableId}`)
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'message', filter: `game_table_id=eq.${tableId}` },
+      () => onChange(),
+    )
+    .on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'game_table', filter: `id=eq.${tableId}` },
+      () => onChange(),
+    )
+    .subscribe()
+  return () => {
+    void sb.removeChannel(channel)
+  }
+}

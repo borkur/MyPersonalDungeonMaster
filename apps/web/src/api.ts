@@ -55,3 +55,16 @@ export function joinTable(tableId: string, displayName: string, token: string): 
     display_name: displayName,
   })
 }
+
+export interface SentMessage {
+  message_id: string
+  body: string
+}
+
+export function sendMessage(tableId: string, body: string, token: string): Promise<SentMessage> {
+  return request<SentMessage>(`/tables/${encodeURIComponent(tableId)}/messages`, token, { body })
+}
+
+export function startDmTurn(tableId: string, token: string): Promise<void> {
+  return request<void>(`/tables/${encodeURIComponent(tableId)}/dm-turn`, token, {})
+}

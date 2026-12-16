@@ -6,9 +6,14 @@ const eq = vi.fn()
 const order = vi.fn()
 const select = vi.fn(() => ({ eq }))
 const from = vi.fn(() => ({ select }))
+const on = vi.fn()
+const subscribe = vi.fn()
+const fakeChannel = { on, subscribe }
+const channel = vi.fn(() => fakeChannel)
+const removeChannel = vi.fn()
 
 vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({ auth: { getSession, signInAnonymously }, from }),
+  createClient: () => ({ auth: { getSession, signInAnonymously }, from, channel, removeChannel }),
 }))
 
 async function load() {
@@ -110,4 +115,72 @@ test('findMyTable throws when the read fails', async () => {
   order.mockResolvedValue({ data: null, error: new Error('x') })
   const { findMyTable } = await load()
   await expect(findMyTable()).rejects.toThrow('Could not load your table')
+})
+
+test('listMessages reads the table messages oldest first with sender names', async () => {
+  eq.mockReturnValue({ order })
+  order.mockResolvedValue({
+    data: [
+      { id: '1', body: 'hi', created_at: 'c1', member: { display_name: 'Ayla' } },
+      { id: '2', body: 'yo', created_at: 'c2', member: null },
+    ],
+    error: null,
+  })
+  const { listMessages } = await load()
+  const out = await listMessages('t1')
+  expect(from).toHaveBeenCalledWith('message')
+  expect(select).toHaveBeenCalledWith('id, body, created_at, member(display_name)')
+  expect(eq).toHaveBeenCalledWith('game_table_id', 't1')
+  expect(order).toHaveBeenCalledWith('created_at', { ascending: true })
+  expect(out.map((m) => m.sender)).toEqual(['Ayla', ''])
+})
+
+test('listMessages throws on a read error', async () => {
+  eq.mockReturnValue({ order })
+  order.mockResolvedValue({ data: null, error: new Error('x') })
+  const { listMessages } = await load()
+  await expect(listMessages('t1')).rejects.toThrow('Could not load the messages')
+})
+
+test('getTable reads name and the turn flag', async () => {
+  const single = vi.fn().mockResolvedValue({ data: { name: 'T', dm_turn_started: true }, error: null })
+  eq.mockReturnValue({ single })
+  const { getTable } = await load()
+  expect(await getTable('t1')).toEqual({ name: 'T', dm_turn_started: true })
+  expect(from).toHaveBeenCalledWith('game_table')
+  expect(select).toHaveBeenCalledWith('name, dm_turn_started')
+  expect(eq).toHaveBeenCalledWith('id', 't1')
+})
+
+test.each([
+  ['an error', { data: null, error: new Error('x') }],
+  ['an empty result', { data: null, error: null }],
+])('getTable throws on %s', async (_l, result) => {
+  eq.mockReturnValue({ single: vi.fn().mockResolvedValue(result) })
+  const { getTable } = await load()
+  await expect(getTable('t1')).rejects.toThrow('Could not load the table')
+})
+
+test('subscribeTable registers both filters, signals changes and unsubscribes', async () => {
+  on.mockReturnValue(fakeChannel)
+  subscribe.mockReturnValue(fakeChannel)
+  const { subscribeTable } = await load()
+  const onChange = vi.fn()
+  const off = subscribeTable('t1', onChange)
+  expect(channel).toHaveBeenCalledWith('table-t1')
+  expect(on).toHaveBeenCalledWith(
+    'postgres_changes',
+    { event: 'INSERT', schema: 'public', table: 'message', filter: 'game_table_id=eq.t1' },
+    expect.any(Function),
+  )
+  expect(on).toHaveBeenCalledWith(
+    'postgres_changes',
+    { event: 'UPDATE', schema: 'public', table: 'game_table', filter: 'id=eq.t1' },
+    expect.any(Function),
+  )
+  expect(subscribe).toHaveBeenCalled()
+  for (const call of on.mock.calls) call[2]({ new: {} })
+  expect(onChange).toHaveBeenCalledTimes(2)
+  off()
+  expect(removeChannel).toHaveBeenCalledWith(fakeChannel)
 })

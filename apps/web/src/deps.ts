@@ -7,6 +7,11 @@ export interface Deps {
   joinTable(tableId: string, displayName: string): Promise<void>
   listMembers(tableId: string): Promise<string[]>
   findMyTable(): Promise<session.MyTable | null>
+  sendMessage(tableId: string, body: string): Promise<void>
+  startDmTurn(tableId: string): Promise<void>
+  listMessages(tableId: string): Promise<session.TableMessage[]>
+  getTable(tableId: string): Promise<session.TableInfo>
+  subscribeTable(tableId: string, onChange: () => void): () => void
 }
 
 export const liveDeps: Deps = {
@@ -17,4 +22,11 @@ export const liveDeps: Deps = {
   joinTable: async (id, name) => api.joinTable(id, name, await session.getAccessToken()),
   listMembers: session.listMembers,
   findMyTable: session.findMyTable,
+  sendMessage: async (id, body) => {
+    await api.sendMessage(id, body, await session.getAccessToken())
+  },
+  startDmTurn: async (id) => api.startDmTurn(id, await session.getAccessToken()),
+  listMessages: session.listMessages,
+  getTable: session.getTable,
+  subscribeTable: session.subscribeTable,
 }
