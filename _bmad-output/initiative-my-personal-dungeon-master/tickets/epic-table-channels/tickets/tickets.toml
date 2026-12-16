@@ -1,0 +1,62 @@
+# Epic 2 stories, in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Members type to the table and hand the turn to the DM"
+description = "Members type messages into a shared area that every member sees live, finds again on reopen, and that whispers and the side chat later build on. Any member presses a button to start the DM's turn, and everyone sees a notice."
+verify = "In two browser profiles at one table, type in one and see it appear in the other without a reload, reopen and see the history, press the DM's turn button and see the notice in both."
+covers = ["E02-REQ-01", "E02-REQ-02", "E02-REQ-03", "E02-REQ-04", "E02-REQ-05", "E02-REQ-06", "E02-REQ-21", "E02-REQ-22", "E02-REQ-23"]
+okrs = ["OKR-1"]
+invariants = ["INV-1"]
+context = ["_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md"]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "The creator manages the table's join link"
+description = "The table's creator revokes the join link, gets a new one, and closes or opens the table to new guests. Existing members keep their access."
+verify = "As creator, revoke the link and see the old link add nobody, close the table and see a new guest refused, open it again; as another member see no link controls."
+covers = ["E02-REQ-24", "E02-REQ-25", "E02-REQ-26", "E02-REQ-27", "E02-REQ-28", "E02-REQ-29", "E02-REQ-30", "E02-REQ-31"]
+okrs = ["OKR-1"]
+invariants = []
+context = ["_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Members whisper privately to chosen players or the DM"
+description = "On story 1's messages, a member sends a whisper to chosen members or to the DM alone, and only those people ever see it."
+verify = "Whisper from A to B at a three-member table and see it only for A and B; whisper to the DM alone and see it only for the sender; run the whisper-leak test and see C's reads and the shared area show nothing."
+covers = ["E02-REQ-07", "E02-REQ-08", "E02-REQ-09", "E02-REQ-10", "E02-REQ-11"]
+okrs = ["OKR-1"]
+invariants = ["INV-5"]
+context = ["_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md"]
+after = [1, 2]
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "The DM asks the table whether talk was game-related"
+description = "The DM judges each shared message from story 1 and keeps game-relevant talk; when unsure it asks in the side chat, where only the speaker's answer settles it. A person supplies the model provider key."
+verify = "Run the relevance pass-or-fail test, then type a clearly in-game message, a clearly off-topic one and an ambiguous one; see the ambiguous one produce a side-chat question, answer as another member and be ignored, answer as the speaker and see the talk kept or dropped."
+covers = ["E02-REQ-12", "E02-REQ-13", "E02-REQ-14", "E02-REQ-15", "E02-REQ-16", "E02-REQ-17", "E02-REQ-18", "E02-REQ-19", "E02-REQ-20"]
+okrs = ["OKR-1"]
+invariants = ["INV-6", "INV-10"]
+context = ["_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md"]
+after = [1, 3]
+hitl = true
+risk = "medium"
+refine = true

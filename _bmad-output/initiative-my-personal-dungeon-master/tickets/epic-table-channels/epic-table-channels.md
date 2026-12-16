@@ -122,4 +122,9 @@ Join link management
 - Assumption: a revocable token replaces the bare table id in the join link, so story 1.2's join endpoint and story 1.4's `/join/<id>` path change with it.
 - Assumption: the first story that needs the LLM port builds it, extractor tier only (AD-4); the narrator tier waits for epic-scene-play.
 - Decision: 2026-12-16 — this epic takes on managing a table's join link: a member can revoke the link, and a table can be closed to new guests. Owner's decision, moved here from epic-table-app because the app has no screen yet to manage links and this epic adds the shared table screen. Slice it as a story when this epic is refined; epic-table-app has no requirement for it.
-
+- Parked: OKR-1 measurement clause — the owner measures OKR-1 by asking the group after a session (initiative decision, 2026-12-15), so no requirement here records it.
+- Decision: 2026-12-16 — sliced into four stories, in build order: the shared area with the DM's turn, the creator's join link management, whispers, then the side chat. Shared area first because every other story reads or writes messages or the table screen; the side chat last because it needs the model provider key and the LLM port. Four stories because the epic holds four journeys that can each be checked on their own.
+- Decision: 2026-12-16 — no UX design for this epic: hobby stakes, so the builder keeps each screen minimal. Specialist offers declined.
+- Decision: 2026-12-16 — the architecture spine's eval gates ship inside the stories: the whisper-leak test in story 3 and a pass-or-fail relevance test in story 4.
+- Decision: 2026-12-16 — story 1 owns the message table and the shared scope values (`table`, `members`, `dm_only`); story 3 and story 4 build on them.
+- Assumption: join links that carry the bare table id stop working when story 2 lands. This supersedes the table-id link in E01-REQ-03 and E01-REQ-05; existing members are unaffected and reopen at the root.
