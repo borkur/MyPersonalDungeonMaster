@@ -78,3 +78,15 @@ Session: unavailable · Timestamp: 2026-12-16
 Session: unavailable · Timestamp: 2026-12-16
 
 - Result: fixed stale JoinPanel after second create with key={created.table_id}; new test fails without the fix, passes with it (24 tests). Other second-opinion items accepted as-is. User marked block 4 done. Uncommitted.
+
+## 12. Block 5 (CORS): second opinion and origin normalisation
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Result: second opinion found the CORS config correct and minimal. User asked for origin normalisation now: added `web_origin()` (scheme://host[:port], lowercased, default ports dropped; relative URL raises). Committed in 1a2bad0 and pushed. Separate `CORS_ORIGINS` setting and a 500-response CORS test deferred to hosting. User marked block 5 done.
+
+## 13. Block 6 (tests): second opinion and four added tests
+
+Session: unavailable · Timestamp: 2026-12-16
+
+- Result: second opinion found gaps: session gating, name bounds, Join disabled after invalid link, real POST carrying the CORS header. Added 7 web test cases and 1 Python test (web 31 passed, Python 19 passed 6 skipped). Mutation check: removing the session gate fails 2 tests; widening the create bound fails 1. Remaining gaps accepted: joinTable Authorization assertion, listMembers rejecting after a successful join, deps wiring tests. User marked block 6 done.

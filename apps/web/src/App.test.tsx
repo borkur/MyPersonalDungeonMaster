@@ -109,3 +109,52 @@ describe('join', () => {
     expect(screen.getByRole('button', { name: 'Join' })).toBeEnabled()
   })
 })
+
+describe('gaps found in review', () => {
+  it('E01-REQ-03 shows no name form until the session is ready', async () => {
+    let resolve!: () => void
+    const deps = makeDeps({ ensureSession: vi.fn().mockReturnValue(new Promise<void>((r) => (resolve = r))) })
+    render(<App deps={deps} path="/join/t1" />)
+    expect(screen.queryByLabelText('Display name')).not.toBeInTheDocument()
+    resolve()
+    expect(await screen.findByLabelText('Display name')).toBeInTheDocument()
+  })
+
+  it('E01-REQ-03 shows the error and no name form when the session cannot start', async () => {
+    const deps = makeDeps({ ensureSession: vi.fn().mockRejectedValue(new Error('Could not start a session. Try again.')) })
+    render(<App deps={deps} path="/join/t1" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not start a session')
+    expect(screen.queryByLabelText('Display name')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['create 100 characters is accepted', '/', 'Table name', 'Create table', 100, true],
+    ['create 101 characters is rejected', '/', 'Table name', 'Create table', 101, false],
+    ['create whitespace only is rejected', '/', 'Table name', 'Create table', -1, false],
+    ['join 50 characters is accepted', '/join/t1', 'Display name', 'Join', 50, true],
+  ])('name bounds: %s', async (_l, path, label, button, len, accepted) => {
+    const deps = makeDeps()
+    render(<App deps={deps} path={path} />)
+    const input = await screen.findByLabelText(label)
+    await userEvent.type(input, len < 0 ? '   ' : 'a'.repeat(len))
+    await userEvent.click(screen.getByRole('button', { name: button }))
+    const call = path === '/' ? deps.createTable : deps.joinTable
+    if (accepted) {
+      await vi.waitFor(() => expect(call).toHaveBeenCalled())
+    } else {
+      expect(await screen.findByRole('alert')).toBeInTheDocument()
+      expect(call).not.toHaveBeenCalled()
+    }
+  })
+
+  it('E01-REQ-05 disables Join after an invalid link', async () => {
+    const deps = makeDeps({
+      joinTable: vi.fn().mockRejectedValue(new ApiError(404, 'table_not_found', 'No table matches this link.')),
+    })
+    render(<App deps={deps} path="/join/nope" />)
+    await userEvent.type(await screen.findByLabelText('Display name'), 'Ayla')
+    await userEvent.click(screen.getByRole('button', { name: 'Join' }))
+    await screen.findByRole('alert')
+    expect(screen.getByRole('button', { name: 'Join' })).toBeDisabled()
+  })
+})

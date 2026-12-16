@@ -176,3 +176,16 @@ def test_web_origin_is_scheme_host_port_only(base, origin):
 def test_web_origin_rejects_a_relative_url():
     with pytest.raises(ValueError):
         web_origin("dm.example/app")
+
+
+def test_cors_header_is_on_real_responses_for_the_web_origin():
+    c, _ = client()
+    origin = {"Origin": "https://dm.example"}
+    ok = c.post("/tables", json={"name": "T"}, headers={**AUTH, **origin})
+    assert ok.status_code == 201
+    assert ok.headers["access-control-allow-origin"] == "https://dm.example"
+    rejected = c.post("/tables", json={"name": ""}, headers={**AUTH, **origin})
+    assert rejected.status_code == 422
+    assert rejected.headers["access-control-allow-origin"] == "https://dm.example"
+    other = c.post("/tables", json={"name": "T"}, headers={**AUTH, "Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in other.headers
