@@ -10,8 +10,10 @@ Hosts the DM service and the web app on Google Cloud Run, with a hosted Supabase
    ```
    supabase login
    supabase link --project-ref <your-project-ref>
-   supabase db push
+   supabase db push --remote
+   supabase migration list --remote
    ```
+   Without `--remote`, recent Supabase CLI versions target the local stack, not your project. Check the "Target:" line names your hosted project. After the push, every local migration must show a matching remote entry; a missing one means joining fails with "Storage is unavailable".
 4. **Keys.** Dashboard, Project Settings, API: copy the project URL, the anon key and the service-role key.
 5. **Google Cloud.** Use your existing project with billing enabled. Install and sign in to `gcloud`, then:
    ```
@@ -58,4 +60,4 @@ If a variable is missing the script stops before any command and names each one.
 
 ## Update
 
-Re-run `bash deploy/deploy.sh`. It redeploys both services and keeps `PUBLIC_BASE_URL` on the existing web origin. Run `supabase db push` first when migrations changed.
+Re-run `bash deploy/deploy.sh`. It redeploys both services and keeps `PUBLIC_BASE_URL` on the existing web origin. Run `supabase db push --remote` first when migrations changed, and check `supabase migration list --remote`.
