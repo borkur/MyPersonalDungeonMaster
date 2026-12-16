@@ -3,7 +3,7 @@ title: 'A player joins a table by link and only members can read it'
 type: feature
 ticket: '2'
 created: '2026-12-16'
-status: in-review
+status: built
 baseline_revision: 'b3952169ea2ca51481867f07dc75d4f8d2e5679e'
 route: full
 route_source: pinned
@@ -63,12 +63,12 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `supabase/migrations/20261216100000_join_and_member_reads.sql` -- add `join_game_table(p_table_id, p_user_id, p_display_name)` that raises when the table does not exist and otherwise upserts the member, replacing the name (execute for `service_role` only); add `is_table_member(uuid)` as `security definer` with a fixed `search_path`, and `select` policies on `game_table` and `member` for `authenticated` using it; grant `select` on both tables to `authenticated` only -- E01-REQ-03/04/08
-- [ ] `services/dm/src/dm/tables.py` -- `TableNotFound`; `join_table(table_id: UUID, user_id, display_name)` on the protocol and `SupabaseTableStore`, mapping the function's not-found error to `TableNotFound` and every other failure to `StorageError` -- E01-REQ-03/05
-- [ ] `services/dm/src/dm/main.py` -- `POST /tables/{table_id}/members` with a body `display_name` (trimmed, 1 to 50); parse the id as a UUID and treat a malformed one as `TableNotFound`; verify the token before touching storage; return the `member` fields -- E01-REQ-03/04/05
-- [ ] `services/dm/tests/test_tables_unit.py` -- the matrix rows that need no database: join, join again, unsigned, name bounds, unknown and malformed ids give the same body, storage failure -- E01-REQ-03/04/05
-- [ ] `services/dm/tests/test_integration.py` -- create as user A, join as B, join again and rename, read as A, B, a non-member C and the anon key alone, anonymous member reads, unknown table, unreachable storage -- E01-REQ-03/04/05/08
-- [ ] `AGENTS.md` -- only if a run or test command changed; expected none
+- [x] `supabase/migrations/20261216100000_join_and_member_reads.sql` -- add `join_game_table(p_table_id, p_user_id, p_display_name)` that raises when the table does not exist and otherwise upserts the member, replacing the name (execute for `service_role` only); add `is_table_member(uuid)` as `security definer` with a fixed `search_path`, and `select` policies on `game_table` and `member` for `authenticated` using it; grant `select` on both tables to `authenticated` only -- E01-REQ-03/04/08
+- [x] `services/dm/src/dm/tables.py` -- `TableNotFound`; `join_table(table_id: UUID, user_id, display_name)` on the protocol and `SupabaseTableStore`, mapping the function's not-found error to `TableNotFound` and every other failure to `StorageError` -- E01-REQ-03/05
+- [x] `services/dm/src/dm/main.py` -- `POST /tables/{table_id}/members` with a body `display_name` (trimmed, 1 to 50); parse the id as a UUID and treat a malformed one as `TableNotFound`; verify the token before touching storage; return the `member` fields -- E01-REQ-03/04/05
+- [x] `services/dm/tests/test_tables_unit.py` -- the matrix rows that need no database: join, join again, unsigned, name bounds, unknown and malformed ids give the same body, storage failure -- E01-REQ-03/04/05
+- [x] `services/dm/tests/test_integration.py` -- create as user A, join as B, join again and rename, read as A, B, a non-member C and the anon key alone, anonymous member reads, unknown table, unreachable storage -- E01-REQ-03/04/05/08
+- [x] `AGENTS.md` -- only if a run or test command changed; expected none
 
 **Acceptance Criteria:**
 - E01-REQ-03: WHEN a member joins a table again, the database shall hold exactly one member row for that user and table.
@@ -80,9 +80,23 @@ context:
 
 ## Implementation Notes
 
+- 2026-12-16: local Supabase would not start with the CLI's pinned `postgrest:v17.1` (image not found in any registry). Setting `supabase/.temp/rest-version` to `v16.8` (gitignored) let it start. With that, `supabase db reset` and the full suite pass against the local stack: 16 passed, 0 skipped. This confirms the `DM404` to 404 mapping against the real supabase-py error.
+- Before that run, the migrations were also checked in a bare Postgres container.
+
 ## Plan Change Log
 
 ## Review Triage Log
+
+Quick review, one pass. Verdicts: 1 medium, 2 low patched, 3 low rejected.
+
+| Finding | Verdict | Route | Evidence |
+| --- | --- | --- | --- |
+| Anon read assertions expect `[]` but anon has no privileges, so PostgREST refuses | medium | patch | Migration 1 revokes all from anon. Test now accepts a 401/403 refusal or no rows. |
+| No test of a player-token write refusal | low | patch | Added to the integration test; the AC names it. |
+| Import order and blank-line slips | low | patch | Tidied. |
+| `POST /tables` unchanged has no dedicated check | low | rejected | Existing create tests cover the path; reviewer found no defect. |
+| Parse failure after RPC maps to 503; FK race maps to 503 | low | rejected | Follows the plan's mapping; no delete path exists. |
+| Plan checkboxes unticked | low | rejected | Housekeeping, ticked. |
 
 ## Design Notes
 
