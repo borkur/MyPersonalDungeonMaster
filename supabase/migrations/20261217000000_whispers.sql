@@ -8,6 +8,31 @@ create table public.message_recipient (
 
 create index message_recipient_member_id_idx on public.message_recipient (member_id);
 
+-- A recipient must belong to the message's table and must not be its sender, whoever writes the row.
+-- Raises 'DM422'. whisper() checks first for a clean error; this guards direct writes.
+create function public.check_message_recipient()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if not exists (
+    select 1
+    from message msg
+    join member rm on rm.id = new.member_id and rm.game_table_id = msg.game_table_id
+    where msg.id = new.message_id and msg.member_id <> new.member_id
+  ) then
+    raise exception 'bad recipient' using errcode = 'DM422';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger message_recipient_check
+  before insert or update on public.message_recipient
+  for each row execute function public.check_message_recipient();
+
 alter table public.message_recipient enable row level security;
 revoke all on public.message_recipient from anon, authenticated;
 grant select on public.message_recipient to authenticated;

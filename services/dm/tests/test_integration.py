@@ -408,6 +408,34 @@ def test_whisper_to_b_reads_for_a_and_b_not_c():
         assert recipients_seen(tok) == []
 
 
+def test_whisper_to_two_recipients_and_repeated_ids():
+    c = make_client()
+    table_id, (a, b, cc), (_, b_id, c_id) = three_members(c)
+    outsider, _ = anonymous_token()
+    r = whisper(c, table_id, a, "to both", [b_id, c_id, b_id])
+    assert r.status_code == 201 and r.json()["scope"] == "members"
+    mid = r.json()["message_id"]
+    for tok in (a, b, cc):
+        assert [m["body"] for m in messages_seen(tok, table_id)] == ["to both"]
+        assert sorted(x["member_id"] for x in recipients_seen(tok)) == sorted([b_id, c_id])
+    assert messages_seen(outsider, table_id) == []
+    assert recipients_seen(outsider) == []
+    rows = rest(SERVICE, "message_recipient", params={"message_id": f"eq.{mid}"}).json()
+    assert len(rows) == 2
+
+
+def test_recipient_row_written_directly_must_match_table_and_not_sender():
+    c = make_client()
+    table_id, (a, _, _), (a_id, b_id, _) = three_members(c)
+    _, _, (_, other_b, _) = three_members(c)
+    mid = whisper(c, table_id, a, "x", [b_id]).json()["message_id"]
+    for member in (other_b, a_id):
+        r = rest(SERVICE, "message_recipient", method="POST", json={"message_id": mid, "member_id": member})
+        assert r.status_code >= 400
+    rows = rest(SERVICE, "message_recipient", params={"message_id": f"eq.{mid}"}).json()
+    assert [x["member_id"] for x in rows] == [b_id]
+
+
 def test_dm_only_whisper_reads_for_sender_only():
     c = make_client()
     table_id, (a, b, cc), _ = three_members(c)

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Story 2.3: one whisper from A to B, and why C never sees it</title>
+<meta name="claude:search" content="A sequence diagram of one whisper travelling from a sender through the DM service and the whisper() database function to a named recipient, with the read rule blocking an outsider at the same table. Drawn as inline SVG.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{font-family:system-ui,sans-serif;margin:24px auto;max-width:980px;padding:0 16px;line-height:1.5}
+svg{max-width:100%;height:auto}
+figcaption{font-size:14px;opacity:.85;margin-top:8px}
+</style>
+</head>
+<body>
+<h1>One whisper: A to B, and why C sees nothing</h1>
+<figure>
+<svg viewBox="0 0 960 520" role="img" aria-label="Member A's whisper goes to the DM service, which calls the whisper function. The function checks the sender and recipients and stores the message and its recipients in one transaction. Realtime sends the insert event to B, whom the read rule allows, and drops it for C, whom the read rule refuses. B re-reads the whisper under its own token; C's re-read returns nothing." style="color:inherit" font-family="system-ui,sans-serif" font-size="12">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.2">
+<rect x="20" y="14" width="120" height="34" rx="4"/><rect x="180" y="14" width="120" height="34" rx="4"/><rect x="340" y="14" width="120" height="34" rx="4"/><rect x="500" y="14" width="120" height="34" rx="4"/><rect x="660" y="14" width="120" height="34" rx="4"/><rect x="820" y="14" width="120" height="34" rx="4"/>
+<g stroke-dasharray="4 4" opacity=".5"><line x1="80" y1="48" x2="80" y2="500"/><line x1="240" y1="48" x2="240" y2="500"/><line x1="400" y1="48" x2="400" y2="500"/><line x1="560" y1="48" x2="560" y2="500"/><line x1="720" y1="48" x2="720" y2="500"/><line x1="880" y1="48" x2="880" y2="500"/></g>
+</g>
+<g fill="currentColor" text-anchor="middle">
+<text x="80" y="35">A (sender)</text><text x="240" y="35">DM service</text><text x="400" y="35">Postgres</text><text x="560" y="35">Realtime</text><text x="720" y="35">B (named)</text><text x="880" y="35">C (not named)</text>
+</g>
+<g stroke="currentColor" stroke-width="1.4" fill="none" marker-end="url(#arrow)">
+<line x1="80" y1="84" x2="238" y2="84"/>
+<line x1="240" y1="126" x2="398" y2="126"/>
+<line x1="400" y1="250" x2="558" y2="250"/>
+<line x1="560" y1="292" x2="718" y2="292"/>
+<line x1="720" y1="352" x2="402" y2="352"/>
+<line x1="400" y1="392" x2="718" y2="392" stroke-dasharray="5 3"/>
+<line x1="880" y1="440" x2="402" y2="440"/>
+</g>
+<g stroke="#c0392b" stroke-width="1.6" fill="none">
+<line x1="560" y1="312" x2="700" y2="312" stroke="none"/>
+<path d="M562 322 L872 322" marker-end="url(#arrow)" stroke-dasharray="5 3"/>
+<path d="M868 316 L880 328 M880 316 L868 328"/>
+<path d="M404 462 L876 462" marker-end="url(#arrow)" stroke-dasharray="5 3"/>
+</g>
+<g fill="currentColor" font-size="11">
+<text x="86" y="76">POST /tables/{id}/whispers</text>
+<text x="86" y="100" opacity=".8">body + recipient_ids, A's token</text>
+<text x="246" y="118">rpc whisper(table, A, body, ids)</text>
+<text x="246" y="142" opacity=".8">service role; no text in logs</text>
+<text x="408" y="170">checks: A is a member; each id is a member</text>
+<text x="408" y="186">of this table and not A (else DM403 / DM422)</text>
+<text x="408" y="206">stores message (scope members; dm_only if no ids)</text>
+<text x="408" y="222">+ message_recipient rows, one transaction</text>
+<text x="408" y="242">dm_turn_started untouched</text>
+<text x="408" y="266" opacity=".8">INSERT on message</text>
+<text x="566" y="284">event for every subscriber</text>
+<text x="566" y="304" opacity=".8">read rule can_read_whisper(id)</text>
+<text x="726" y="344">re-read whispers + recipients, B's token</text>
+<text x="408" y="384">rows: allowed, B is named</text>
+<text x="728" y="316" fill="#c0392b">dropped: C not named</text>
+<text x="408" y="432">re-read, C's token</text>
+<text x="408" y="480" fill="#c0392b">no rows: can_read_whisper false</text>
+</g>
+</svg>
+<figcaption>New in story 2.3: the recipient table, the <code>whisper()</code> function, the read rule that decides per reader (REST and Realtime alike), and the endpoint. Red marks where C is stopped. The database enforces the rule; the web app and the DM service only ask.</figcaption>
+</figure>
+</body>
+</html>

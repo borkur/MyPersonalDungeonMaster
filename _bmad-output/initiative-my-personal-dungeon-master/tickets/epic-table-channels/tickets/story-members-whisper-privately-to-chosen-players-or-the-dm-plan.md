@@ -118,3 +118,13 @@ Pass 1. Verdicts: 0 high, 1 medium, 4 low or false, all patched or rejected. Sou
 
 **Manual checks (if no CLI):**
 - Run local Supabase, the DM service and the web app (see AGENTS.md). With three profiles A, B, C at one table: whisper from A to B shows in A and B under Whispers and never in C or the shared area; a whisper from A to nobody shows only in A; a shared message still shows for all.
+
+## Code Review
+
+### 2026-12-17 Formal thorough review of the whispers migration and its tests: 0 decision-needed, 3 patch, 0 defer, 24 rejected.
+
+- [x] [Review][Patch] `message_recipient` accepts a recipient from another table or the sender when written outside `whisper()`; add a before-insert trigger raising DM422 [supabase/migrations/20261217000000_whispers.sql]
+- [x] [Review][Patch] No test whispers to two recipients or sends a repeated recipient id; add both to the integration tests [services/dm/tests/test_integration.py]
+- [x] [Review][Patch] The Realtime test's warm-up waits only for member a, so b and c's "nothing arrived" checks could pass vacuously; wait for a, b and c [apps/web/src/realtime.test.ts]
+
+Rejected: embed ambiguity (false, `session.ts` already uses `member!member_id`); no endpoint or UI in the diff, DM as a reader, edited story 1 test, extra recipient rules (false, scope of the narrowed diff or decided in the plan); member FK `on delete`, concurrent member delete, orphaned sender row (false, removing members is a non-goal and `member_id` is not null); whisper() not bounding the body or the id array, an index or performance note, Realtime test hygiene (channels, `URL` shadow, silent `waitFor`, `CHANNEL_ERROR`, join statuses, an unused variable), `message_recipient` not in Realtime, tests skipped without env (low, rejected: fixes add complexity or follow the repo convention).

@@ -76,9 +76,10 @@ describe.skipIf(!configured)('Realtime under row-level security', () => {
     await sleep(500)
 
     // Right after `supabase db reset`, Realtime needs a while before it delivers anything.
-    // Send probe messages until member a sees one, then forget what every client saw.
+    // Send probe messages until members a, b and c have each seen one, then forget what every client saw.
     const warmEnd = Date.now() + 40000
-    while (!seen.get('a')!.some((e) => e.startsWith('message:warmup')) && Date.now() < warmEnd) {
+    const warm = (n: string) => seen.get(n)!.some((e) => e.startsWith('message:warmup'))
+    while (!(warm('a') && warm('b') && warm('c')) && Date.now() < warmEnd) {
       await service
         .from('message')
         .insert({ game_table_id: tableId, member_id: row.member_id, scope: 'table', body: 'warmup' })
