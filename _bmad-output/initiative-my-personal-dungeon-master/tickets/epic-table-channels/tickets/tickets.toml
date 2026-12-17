@@ -60,3 +60,18 @@ after = [1, 3]
 hitl = true
 risk = "medium"
 refine = true
+
+[[entry]]
+id = 5
+type = "story"
+title = "The join screen shows the table's name"
+description = "A player who opens a valid join link sees the table's name before joining; a revoked or unknown link shows none. Closes the gap found while driving stories 1 and 2."
+verify = "Open a valid join link in a fresh profile and see the table name before joining; revoke the link and see the old one show an invalid-link error and no name."
+covers = ["E02-REQ-32", "E02-REQ-33"]
+okrs = ["OKR-1"]
+invariants = []
+context = ["_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md"]
+after = [2]
+hitl = false
+risk = "low"
+refine = true

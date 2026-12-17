@@ -84,10 +84,13 @@ Join link management
 - **E02-REQ-28 — Open again:** WHEN the table's creator opens a closed table, the DM service shall accept join requests again.
 - **E02-REQ-29 — Creator only:** IF a member other than the creator revokes the link, closes the table or opens it, THEN the DM service shall refuse and change nothing.
 - **E02-REQ-30 — Link controls:** The web app shall show the link controls to the table's creator only.
+- **E02-REQ-32 — Table name on the join screen:** WHEN a player opens a valid join link, the web app shall show the table's name before the player joins.
+- **E02-REQ-33 — No name for a bad link:** IF a join link is revoked or unknown, THEN the DM service shall return no table name.
 - **E02-REQ-31 — Members keep access:** WHEN the creator revokes the link or closes the table, the DM service shall keep every existing member's access.
 
 ## Done when
 
+- A player who opens a valid join link sees the table's name before joining, and a revoked link shows none (E02-REQ-32, E02-REQ-33).
 - A typed action from one player appears in the shared area for all players.
 - A whisper reaches only its named recipients (INV-5).
 - The DM asks an unsure game-relevance question in the side chat and stores the talk only after the answer (INV-10).
@@ -123,6 +126,7 @@ Join link management
 - Assumption: the first story that needs the LLM port builds it, extractor tier only (AD-4); the narrator tier waits for epic-scene-play.
 - Decision: 2026-12-16 — this epic takes on managing a table's join link: a member can revoke the link, and a table can be closed to new guests. Owner's decision, moved here from epic-table-app because the app has no screen yet to manage links and this epic adds the shared table screen. Slice it as a story when this epic is refined; epic-table-app has no requirement for it.
 - Parked: OKR-1 measurement clause — the owner measures OKR-1 by asking the group after a session (initiative decision, 2026-12-15), so no requirement here records it.
+- Decision: 2026-12-17 — deferrals taken into this epic: the join-screen table name becomes story 5 (after story 2); the automated Realtime-under-RLS test and the unguarded Auth reply parse join story 3, which already needs live delivery under row-level security. Rate limiting and the AGENTS.md pointer stay deferred (not this epic). Owner's decision.
 - Decision: 2026-12-16 — sliced into four stories, in build order: the shared area with the DM's turn, the creator's join link management, whispers, then the side chat. Shared area first because every other story reads or writes messages or the table screen; the side chat last because it needs the model provider key and the LLM port. Four stories because the epic holds four journeys that can each be checked on their own.
 - Decision: 2026-12-16 — no UX design for this epic: hobby stakes, so the builder keeps each screen minimal. Specialist offers declined.
 - Decision: 2026-12-16 — the architecture spine's eval gates ship inside the stories: the whisper-leak test in story 3 and a pass-or-fail relevance test in story 4.

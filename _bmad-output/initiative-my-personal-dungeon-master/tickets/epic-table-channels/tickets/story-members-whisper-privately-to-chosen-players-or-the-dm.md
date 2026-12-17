@@ -32,6 +32,8 @@ On story 1's messages, a member sends a whisper to chosen members or to the DM a
 - **E02-REQ-10 — Outsiders (INV-5):** The database shall return no whisper to a caller who is not a member of the table.
 - **E02-REQ-11 — Whisper display:** WHEN a member receives a whisper, the web app shall show it apart from the shared area with its sender and recipients.
 - **E02-REQ-11 — Live whisper:** WHEN a whisper is stored, the web app shall show it to its recipients without a reload.
+- **E02-REQ-11 — Realtime under row-level security (test):** An automated test shall subscribe as two members and an outsider and show that a table message and the DM's-turn flag reach every member, a whisper reaches only its recipients, and nothing reaches the outsider. This also covers the `message` and `game_table` Realtime publication from story 1.
+- **E02-REQ-11 — Auth reply guard:** IF Supabase Auth answers a token check with a non-JSON body, THEN the DM service shall return the storage-unavailable error and not an unhandled 500 (`SupabaseTokenVerifier.verify`, `tables.py`).
 
 ## Invariants & Boundaries
 
