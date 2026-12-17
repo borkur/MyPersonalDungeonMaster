@@ -64,6 +64,13 @@ class FakeStore:
         mid = self.members.setdefault((table_id, user_id), uuid.uuid4())
         return Member(mid, table_id, user_id, display_name, "2026-12-16T00:00:00+00:00")
 
+    def table_name_for_link(self, token):
+        if self.fail:
+            raise StorageError("down")
+        if token not in self.tokens:
+            raise InvalidLink()
+        return "Dragon's Rest"
+
     def _link(self, table_id, user_id):
         if self.fail:
             raise StorageError("down")
@@ -235,6 +242,36 @@ def test_unknown_malformed_and_table_id_links_give_same_404():
     assert all(r.json() == results[0].json() for r in results)
     assert results[0].json()["error"]["code"] == "invalid_link"
     assert store.calls == [] and store.members == {}
+
+
+def test_join_target_returns_only_the_name():
+    c, store, tok = joiner()
+    store.closed.add(TID)  # a closed table still shows its name
+    r = c.get(f"/join/{tok}", headers=AUTH)
+    assert r.status_code == 200 and r.json() == {"name": "Dragon's Rest"}
+    assert store.calls == []
+
+
+def test_join_target_unsigned_is_401():
+    c, _, tok = joiner()
+    assert c.get(f"/join/{tok}").status_code == 401
+    r = c.get(f"/join/{tok}", headers={"Authorization": "Bearer bad"})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "unauthorized"
+
+
+def test_join_target_bad_links_give_404_and_no_name():
+    c, _, tok = joiner()
+    for t in (uuid.uuid4(), "not-an-id", TID):
+        r = c.get(f"/join/{t}", headers=AUTH)
+        assert r.status_code == 404 and r.json()["error"]["code"] == "invalid_link"
+        assert "Dragon" not in r.text
+
+
+def test_join_target_storage_failure_is_503():
+    c, store, tok = joiner()
+    store.fail = True
+    r = c.get(f"/join/{tok}", headers=AUTH)
+    assert r.status_code == 503 and r.json()["error"]["code"] == "storage_unavailable"
 
 
 def test_join_storage_failure_is_503():

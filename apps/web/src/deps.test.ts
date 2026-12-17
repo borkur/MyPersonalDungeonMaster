@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
-vi.mock('./api', () => ({ createTable: vi.fn(), joinTable: vi.fn(), getJoinLink: vi.fn(), revokeJoinLink: vi.fn(), setTableClosed: vi.fn(), sendMessage: vi.fn(), sendWhisper: vi.fn(), startDmTurn: vi.fn() }))
+vi.mock('./api', () => ({ createTable: vi.fn(), joinTable: vi.fn(), getJoinTarget: vi.fn(), getJoinLink: vi.fn(), revokeJoinLink: vi.fn(), setTableClosed: vi.fn(), sendMessage: vi.fn(), sendWhisper: vi.fn(), startDmTurn: vi.fn() }))
 vi.mock('./session', () => ({ getAccessToken: vi.fn(), listMembers: vi.fn(), findMyTable: vi.fn(),
   listMessages: vi.fn(), listWhispers: vi.fn(), getTable: vi.fn(), getUserId: vi.fn(), subscribeTable: vi.fn() }))
 
@@ -11,6 +11,12 @@ import { liveDeps } from './deps'
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(session.getAccessToken).mockResolvedValue('tok')
+})
+
+test('getJoinTarget passes link token and access token, and returns the name', async () => {
+  vi.mocked(api.getJoinTarget).mockResolvedValue({ name: 'Hollow Keep' })
+  expect(await liveDeps.getJoinTarget('lt')).toBe('Hollow Keep')
+  expect(api.getJoinTarget).toHaveBeenCalledWith('lt', 'tok')
 })
 
 test('joinTable passes link token, name and the access token, and returns the table id', async () => {

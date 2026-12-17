@@ -206,6 +206,27 @@ def create_app(
             "join_link": build_join_link(public_base_url, created.join_token),
         }
 
+    @app.get("/join/{link_token}")
+    def join_target(link_token: str, request: Request):
+        token = bearer_token(request)
+        if token is None:
+            return error_response(401, "unauthorized", "A bearer access token is required.")
+        try:
+            verifier.verify(token)
+            try:
+                parsed_token = UUID(link_token)
+            except ValueError:
+                raise InvalidLink() from None
+            name = store.table_name_for_link(parsed_token)
+        except AuthError:
+            return error_response(401, "unauthorized", "The access token is not valid.")
+        except InvalidLink:
+            return error_response(404, "invalid_link", "This join link is not valid.")
+        except StorageError as exc:
+            log.error("storage_failure", extra={"fields": {"error": str(exc)}})
+            return error_response(503, "storage_unavailable", "Storage is unavailable. Try again later.")
+        return {"name": name}
+
     @app.post("/join/{link_token}")
     def join_table(link_token: str, body: JoinTableRequest, request: Request):
         token = bearer_token(request)

@@ -6,6 +6,8 @@ export interface Deps {
   createTable(name: string): Promise<api.CreatedTable>
   /** Joins by the link's token; resolves to the table id. */
   joinTable(linkToken: string, displayName: string): Promise<string>
+  /** The table's name for a join link token. */
+  getJoinTarget(linkToken: string): Promise<string>
   getJoinLink(tableId: string): Promise<api.JoinLinkInfo>
   revokeJoinLink(tableId: string): Promise<api.JoinLinkInfo>
   setTableClosed(tableId: string, closed: boolean): Promise<api.JoinLinkInfo>
@@ -28,6 +30,7 @@ export const liveDeps: Deps = {
   createTable: async (name) => api.createTable(name, await session.getAccessToken()),
   joinTable: async (linkToken, name) =>
     (await api.joinTable(linkToken, name, await session.getAccessToken())).table_id,
+  getJoinTarget: async (linkToken) => (await api.getJoinTarget(linkToken, await session.getAccessToken())).name,
   getJoinLink: async (id) => api.getJoinLink(id, await session.getAccessToken()),
   revokeJoinLink: async (id) => api.revokeJoinLink(id, await session.getAccessToken()),
   setTableClosed: async (id, closed) => api.setTableClosed(id, closed, await session.getAccessToken()),

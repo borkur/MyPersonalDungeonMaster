@@ -70,6 +70,7 @@ class TableStore(Protocol):
     def create_table(self, name: str, user_id: str) -> CreatedTable: ...
 
     def join_table(self, token: UUID, user_id: str, display_name: str) -> Member: ...
+    def table_name_for_link(self, token: UUID) -> str: ...
 
     def get_join_link(self, table_id: UUID, user_id: str) -> JoinLink: ...
 
@@ -143,6 +144,18 @@ class SupabaseTableStore:
             if code == "DM409":
                 raise TableClosed() from None
             raise StorageError(type(exc).__name__) from None
+
+    def table_name_for_link(self, token: UUID) -> str:
+        try:
+            res = self._client.rpc("join_link_table_name", {"p_token": str(token)}).execute()
+            name = res.data
+            if isinstance(name, list):
+                name = name[0] if name else None
+        except Exception as exc:
+            raise StorageError(type(exc).__name__) from None
+        if not isinstance(name, str):
+            raise InvalidLink()
+        return name
 
     def _link_call(self, fn: str, params: dict) -> JoinLink:
         try:

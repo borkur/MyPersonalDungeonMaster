@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { App } from './App'
@@ -14,6 +14,7 @@ function makeDeps(over: Partial<Deps> = {}): Deps {
       join_link: 'http://localhost:5173/join/t1',
     }),
     joinTable: vi.fn().mockResolvedValue('t1'),
+    getJoinTarget: vi.fn().mockResolvedValue('Hollow Keep'),
     getJoinLink: vi.fn().mockResolvedValue({ join_link: 'http://localhost:5173/join/tok1', closed: false }),
     revokeJoinLink: vi.fn().mockResolvedValue({ join_link: 'http://localhost:5173/join/tok2', closed: false }),
     setTableClosed: vi.fn().mockImplementation(async (_id: string, closed: boolean) => ({
@@ -81,6 +82,41 @@ describe('create', () => {
 })
 
 describe('join', () => {
+  it('E02-REQ-32 shows the table name above the join form', async () => {
+    const deps = makeDeps()
+    render(<App deps={deps} path="/join/t1" />)
+    expect(await screen.findByRole('heading', { level: 2, name: 'Hollow Keep' })).toBeInTheDocument()
+    expect(await screen.findByLabelText('Display name')).toBeInTheDocument()
+    expect(deps.getJoinTarget).toHaveBeenCalledWith('t1')
+  })
+
+  it('E02-REQ-33 shows an error and no name or form for an invalid link', async () => {
+    const deps = makeDeps({
+      getJoinTarget: vi.fn().mockRejectedValue(new ApiError(404, 'invalid_link', 'x')),
+    })
+    render(<App deps={deps} path="/join/nope" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('This join link is not valid.')
+    expect(screen.queryByLabelText('Display name')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument()
+  })
+
+  it('E02-REQ-33 shows no join form while the link is still being checked', async () => {
+    const deps = makeDeps({ getJoinTarget: vi.fn().mockReturnValue(new Promise(() => {})) })
+    render(<App deps={deps} path="/join/t1" />)
+    await waitFor(() => expect(deps.getJoinTarget).toHaveBeenCalled())
+    expect(screen.queryByLabelText('Display name')).not.toBeInTheDocument()
+  })
+
+  it('E02-REQ-32 shows the error and keeps the form when storage is down', async () => {
+    const deps = makeDeps({
+      getJoinTarget: vi.fn().mockRejectedValue(new ApiError(503, 'storage_unavailable', 'Storage is unavailable. Try again later.')),
+    })
+    render(<App deps={deps} path="/join/t1" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Storage is unavailable')
+    expect(await screen.findByLabelText('Display name')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument()
+  })
+
   it('E01-REQ-03 signs in, prompts for a name, then lists members', async () => {
     const deps = makeDeps()
     render(<App deps={deps} path="/join/t1" />)

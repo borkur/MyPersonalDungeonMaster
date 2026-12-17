@@ -157,6 +157,40 @@ def test_join_invalid_link_and_unsigned():
     assert r.status_code == 401
 
 
+def test_join_target_name_revoked_closed_and_bad_links():
+    c = make_client()
+    a_tok, _ = anonymous_token()
+    g_tok, _ = anonymous_token()
+    table_id, link = created(c, a_tok, "Named Table")
+    r = c.get(f"/join/{link}", headers=bearer(g_tok))
+    assert r.status_code == 200 and r.json() == {"name": "Named Table"}
+
+    c.post(f"/tables/{table_id}/close", headers=bearer(a_tok))
+    r = c.get(f"/join/{link}", headers=bearer(g_tok))
+    assert r.status_code == 200 and r.json() == {"name": "Named Table"}
+
+    c.post(f"/tables/{table_id}/join-link/revoke", headers=bearer(a_tok))
+    for t in (link, str(uuid.uuid4()), "not-an-id", table_id):
+        r = c.get(f"/join/{t}", headers=bearer(g_tok))
+        assert r.status_code == 404 and r.json()["error"]["code"] == "invalid_link"
+        assert "Named Table" not in r.text
+    assert c.get(f"/join/{link}").status_code == 401
+
+    # The browser's token cannot call the function directly.
+    r = httpx.post(
+        f"{URL}/rest/v1/rpc/join_link_table_name",
+        headers={"apikey": ANON, "Authorization": f"Bearer {g_tok}"},
+        json={"p_token": link},
+    )
+    assert r.status_code in (401, 403, 404), r.text
+
+
+def test_join_target_unreachable_database_gives_503():
+    tok, _ = anonymous_token()
+    r = make_client("http://127.0.0.1:1").get(f"/join/{uuid.uuid4()}", headers=bearer(tok))
+    assert r.status_code == 503
+
+
 def test_join_unreachable_database_gives_503():
     tok, _ = anonymous_token()
     r = make_client("http://127.0.0.1:1").post(

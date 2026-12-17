@@ -351,19 +351,42 @@ function CreateScreen({ deps }: { deps: Deps }) {
 function JoinScreen({ linkToken, deps }: { linkToken: string; deps: Deps }) {
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [tableName, setTableName] = useState<string | null>(null)
+  const [badLink, setBadLink] = useState(false)
+  const [looked, setLooked] = useState(false)
 
   useEffect(() => {
-    deps.ensureSession().then(
-      () => setReady(true),
-      (e) => setError(errorMessage(e)),
-    )
-  }, [deps])
+    let cancelled = false
+    ;(async () => {
+      try {
+        await deps.ensureSession()
+      } catch (e) {
+        if (!cancelled) setError(errorMessage(e))
+        return
+      }
+      if (cancelled) return
+      setReady(true)
+      try {
+        const name = await deps.getJoinTarget(linkToken)
+        if (!cancelled) setTableName(name)
+      } catch (e) {
+        if (cancelled) return
+        setError(errorMessage(e))
+        setBadLink(e instanceof ApiError && e.code === 'invalid_link')
+      }
+      if (!cancelled) setLooked(true)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [deps, linkToken])
 
   return (
     <main>
       <h1>Join a table</h1>
+      {tableName && <h2>{tableName}</h2>}
       {error && <p role="alert">{error}</p>}
-      {ready && <JoinPanel linkToken={linkToken} deps={deps} />}
+      {ready && looked && !badLink && <JoinPanel linkToken={linkToken} deps={deps} />}
     </main>
   )
 }

@@ -22,13 +22,16 @@ export interface CreatedTable {
 
 const baseUrl = () => (import.meta.env.VITE_DM_URL as string).replace(/\/$/, '')
 
-async function request<T>(path: string, token: string, body: unknown): Promise<T> {
+async function request<T>(path: string, token: string, body?: unknown, method = 'POST'): Promise<T> {
   let res: Response
   try {
     res = await fetch(`${baseUrl()}${path}`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      method,
+      headers:
+        method === 'GET'
+          ? { Authorization: `Bearer ${token}` }
+          : { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      ...(method === 'GET' ? {} : { body: JSON.stringify(body) }),
     })
   } catch {
     throw new NetworkError()
@@ -58,6 +61,10 @@ export function joinTable(linkToken: string, displayName: string, token: string)
   return request<JoinedMember>(`/join/${encodeURIComponent(linkToken)}`, token, {
     display_name: displayName,
   })
+}
+
+export function getJoinTarget(linkToken: string, token: string): Promise<{ name: string }> {
+  return request<{ name: string }>(`/join/${encodeURIComponent(linkToken)}`, token, undefined, 'GET')
 }
 
 export interface JoinLinkInfo {

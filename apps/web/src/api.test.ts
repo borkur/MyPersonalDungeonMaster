@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { ApiError, NetworkError, createTable, getJoinLink, joinTable, revokeJoinLink, setTableClosed } from './api'
+import { ApiError, NetworkError, createTable, getJoinLink, getJoinTarget, joinTable, revokeJoinLink, setTableClosed } from './api'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -31,6 +31,17 @@ test('joinTable posts display_name to the join path with the link token', async 
   const [url, init] = fetchMock.mock.calls[0]
   expect(url).toBe('http://dm.test/join/lt1')
   expect(JSON.parse(init.body)).toEqual({ display_name: 'Ayla' })
+})
+
+test('getJoinTarget GETs the join path with the bearer token and no body', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(json(200, { name: 'Hollow Keep' }))
+  vi.stubGlobal('fetch', fetchMock)
+  expect(await getJoinTarget('lt1', 'tok')).toEqual({ name: 'Hollow Keep' })
+  const [url, init] = fetchMock.mock.calls[0]
+  expect(url).toBe('http://dm.test/join/lt1')
+  expect(init.method).toBe('GET')
+  expect(init.headers.Authorization).toBe('Bearer tok')
+  expect(init.body).toBeUndefined()
 })
 
 test('an error body becomes an ApiError with the service code', async () => {
