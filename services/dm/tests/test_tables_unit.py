@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from dm.main import create_app, web_origin
 from dm.tables import (
     AuthError,
+    BadRecipient,
     CreatedTable,
     InvalidLink,
     JoinLink,
@@ -98,6 +99,21 @@ class FakeStore:
         self.turn_started.discard(table_id)
         return StoredMessage(
             uuid.uuid4(), table_id, self.members[(table_id, user_id)], "table", body,
+            "2026-12-16T00:00:00+00:00",
+        )
+
+    def whisper(self, table_id, user_id, body, recipient_ids):
+        if self.fail:
+            raise StorageError("down")
+        if (table_id, user_id) not in self.members:
+            raise NotAMember()
+        mine = self.members[(table_id, user_id)]
+        valid = {m for (t, _), m in self.members.items() if t == table_id}
+        if any(r == mine or r not in valid for r in recipient_ids):
+            raise BadRecipient()
+        self.calls.append(("whisper", table_id, user_id, body, list(recipient_ids)))
+        return StoredMessage(
+            uuid.uuid4(), table_id, mine, "members" if recipient_ids else "dm_only", body,
             "2026-12-16T00:00:00+00:00",
         )
 
@@ -479,3 +495,100 @@ def test_dm_turn_start_repeat_and_cleared_by_message():
     assert TID in store.turn_started
     c.post(f"/tables/{TID}/messages", json={"body": "hi"}, headers=AUTH)
     assert TID not in store.turn_started
+
+
+def whisper_table():
+    c, store = member_table()
+    other = uuid.uuid4()
+    store.members[(TID, OTHER)] = other
+    return c, store, other
+
+
+def test_whisper_scopes_and_turn_untouched():
+    c, store, other = whisper_table()
+    store.turn_started.add(TID)
+    r = c.post(f"/tables/{TID}/whispers", json={"body": "hi", "recipient_ids": [str(other)]}, headers=AUTH)
+    assert r.status_code == 201 and r.json()["scope"] == "members"
+    r = c.post(f"/tables/{TID}/whispers", json={"body": "hi", "recipient_ids": []}, headers=AUTH)
+    assert r.status_code == 201 and r.json()["scope"] == "dm_only"
+    assert TID in store.turn_started
+
+
+@pytest.mark.parametrize("text", ["", "   ", "x" * 2001, "a\x00b"])
+def test_whisper_bounds(text):
+    c, store, other = whisper_table()
+    r = c.post(f"/tables/{TID}/whispers", json={"body": text, "recipient_ids": []}, headers=AUTH)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_request"
+    assert store.calls == []
+
+
+def test_whisper_length_edge_and_cap():
+    c, store, other = whisper_table()
+    ok = c.post(f"/tables/{TID}/whispers", json={"body": "x" * 2000, "recipient_ids": []}, headers=AUTH)
+    assert ok.status_code == 201
+    many = [str(uuid.uuid4()) for _ in range(51)]
+    r = c.post(f"/tables/{TID}/whispers", json={"body": "x", "recipient_ids": many}, headers=AUTH)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_request"
+    assert len(store.calls) == 1
+
+
+def test_whisper_auth_and_membership():
+    c, store, other = whisper_table()
+    body = {"body": "hi", "recipient_ids": []}
+    assert c.post(f"/tables/{TID}/whispers", json=body).status_code == 401
+    r = c.post(f"/tables/{TID}/whispers", json=body, headers={"Authorization": "Bearer bad"})
+    assert r.status_code == 401
+    for tid in (uuid.uuid4(), "not-an-id"):
+        r = c.post(f"/tables/{tid}/whispers", json=body, headers=AUTH)
+        assert r.status_code == 403 and r.json()["error"]["code"] == "not_a_member"
+    assert store.calls == []
+
+
+def test_whisper_bad_recipients_are_422():
+    c, store, other = whisper_table()
+    me = store.members[(TID, USER)]
+    for recips in ([str(uuid.uuid4())], ["not-an-id"], [str(me)]):
+        r = c.post(f"/tables/{TID}/whispers", json={"body": "hi", "recipient_ids": recips}, headers=AUTH)
+        assert r.status_code == 422 and r.json()["error"]["code"] == "bad_recipient"
+    assert store.calls == []
+
+
+def test_whisper_logs_hold_no_text_or_recipients():
+    import logging
+    from dm.main import JsonFormatter
+
+    records = []
+
+    class Grab(logging.Handler):
+        def emit(self, record):
+            records.append(JsonFormatter().format(record))
+
+    logger = logging.getLogger("dm")
+    h = Grab()
+    logger.addHandler(h)
+    try:
+        c, store, other = whisper_table()
+        c.post(f"/tables/{TID}/whispers", json={"body": "secret-words", "recipient_ids": [str(other)]}, headers=AUTH)
+    finally:
+        logger.removeHandler(h)
+    out = "\n".join(records)
+    assert "secret-words" not in out and str(other) not in out
+    assert str(TID) in out and '"scope": "members"' in out
+
+
+def test_whisper_storage_failure_is_503():
+    c, store, other = whisper_table()
+    store.fail = True
+    r = c.post(f"/tables/{TID}/whispers", json={"body": "hi", "recipient_ids": []}, headers=AUTH)
+    assert r.status_code == 503 and r.json()["error"]["code"] == "storage_unavailable"
+
+
+def test_auth_non_json_reply_is_storage_unavailable(monkeypatch):
+    import httpx
+    from dm.tables import SupabaseTokenVerifier
+
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: httpx.Response(200, text="<html>", request=httpx.Request("GET", "http://x")))
+    app = create_app(FakeStore(), SupabaseTokenVerifier("http://x", "k"), "https://dm.example/")
+    c = TestClient(app, raise_server_exceptions=False)
+    r = c.post("/tables", json={"name": "T"}, headers=AUTH)
+    assert r.status_code == 503 and r.json()["error"]["code"] == "storage_unavailable"

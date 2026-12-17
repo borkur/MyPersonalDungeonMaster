@@ -67,3 +67,14 @@ test('link endpoints post to the creator paths', async () => {
     'http://dm.test/tables/t1/open',
   ])
 })
+
+test('sendWhisper posts the text and recipient ids to the whispers path', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(json(201, { message_id: 'm', scope: 'members' }))
+  vi.stubGlobal('fetch', fetchMock)
+  const { sendWhisper } = await import('./api')
+  await sendWhisper('t 1', 'psst', ['a', 'b'], 'tok')
+  const [url, init] = fetchMock.mock.calls[0]
+  expect(url).toBe('http://dm.test/tables/t%201/whispers')
+  expect(init.headers.Authorization).toBe('Bearer tok')
+  expect(JSON.parse(init.body)).toEqual({ body: 'psst', recipient_ids: ['a', 'b'] })
+})

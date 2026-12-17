@@ -63,12 +63,21 @@ test('a failed sign-in rejects', async () => {
   await expect(getAccessToken()).rejects.toThrow('Could not start a session')
 })
 
-test('listMembers selects display_name for the table and returns names in order', async () => {
-  eq.mockResolvedValue({ data: [{ display_name: 'Borkur' }, { display_name: 'Ayla' }], error: null })
+test('listMembers selects id, name and user for the table and returns them in order', async () => {
+  eq.mockResolvedValue({
+    data: [
+      { id: 'm1', display_name: 'Borkur', user_id: 'u1' },
+      { id: 'm2', display_name: 'Ayla', user_id: 'u2' },
+    ],
+    error: null,
+  })
   const { listMembers } = await load()
-  expect(await listMembers('t1')).toEqual(['Borkur', 'Ayla'])
+  expect(await listMembers('t1')).toEqual([
+    { id: 'm1', name: 'Borkur', userId: 'u1' },
+    { id: 'm2', name: 'Ayla', userId: 'u2' },
+  ])
   expect(from).toHaveBeenCalledWith('member')
-  expect(select).toHaveBeenCalledWith('display_name')
+  expect(select).toHaveBeenCalledWith('id, display_name, user_id')
   expect(eq).toHaveBeenCalledWith('game_table_id', 't1')
 })
 
@@ -117,9 +126,11 @@ test('findMyTable throws when the read fails', async () => {
   await expect(findMyTable()).rejects.toThrow('Could not load your table')
 })
 
-test('listMessages reads the newest messages, returns them oldest first, with sender names', async () => {
+test('listMessages reads the newest table messages, oldest first, with sender names', async () => {
   const limit = vi.fn()
-  eq.mockReturnValue({ order })
+  const eq2 = vi.fn()
+  eq.mockReturnValue({ eq: eq2 })
+  eq2.mockReturnValue({ order })
   order.mockReturnValue({ limit })
   limit.mockResolvedValue({
     data: [
@@ -131,8 +142,9 @@ test('listMessages reads the newest messages, returns them oldest first, with se
   const { listMessages } = await load()
   const out = await listMessages('t1')
   expect(from).toHaveBeenCalledWith('message')
-  expect(select).toHaveBeenCalledWith('id, body, created_at, member(display_name)')
+  expect(select).toHaveBeenCalledWith('id, body, created_at, member:member!member_id(display_name)')
   expect(eq).toHaveBeenCalledWith('game_table_id', 't1')
+  expect(eq2).toHaveBeenCalledWith('scope', 'table')
   expect(order).toHaveBeenCalledWith('created_at', { ascending: false })
   expect(limit).toHaveBeenCalledWith(1000)
   expect(out.map((m) => m.id)).toEqual(['1', '2'])
@@ -140,10 +152,52 @@ test('listMessages reads the newest messages, returns them oldest first, with se
 })
 
 test('listMessages throws on a read error', async () => {
-  eq.mockReturnValue({ order })
-  order.mockReturnValue({ limit: vi.fn().mockResolvedValue({ data: null, error: new Error('x') }) })
+  const eq2 = vi.fn().mockReturnValue({
+    order: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue({ data: null, error: new Error('x') }) }),
+  })
+  eq.mockReturnValue({ eq: eq2 })
   const { listMessages } = await load()
   await expect(listMessages('t1')).rejects.toThrow('Could not load the messages')
+})
+
+test('listWhispers reads members and dm_only scopes with sender and recipient names', async () => {
+  const inFn = vi.fn()
+  const limit = vi.fn()
+  eq.mockReturnValue({ in: inFn })
+  inFn.mockReturnValue({ order })
+  order.mockReturnValue({ limit })
+  limit.mockResolvedValue({
+    data: [
+      { id: '2', body: 'dm', created_at: 'c2', member: { display_name: 'Ayla' }, message_recipient: [] },
+      {
+        id: '1',
+        body: 'hi',
+        created_at: 'c1',
+        member: null,
+        message_recipient: [{ member: { display_name: 'Bea' } }, { member: null }],
+      },
+    ],
+    error: null,
+  })
+  const { listWhispers } = await load()
+  const out = await listWhispers('t1')
+  expect(from).toHaveBeenCalledWith('message')
+  expect(select).toHaveBeenCalledWith(
+    'id, body, created_at, member:member!member_id(display_name), message_recipient(member(display_name))',
+  )
+  expect(eq).toHaveBeenCalledWith('game_table_id', 't1')
+  expect(inFn).toHaveBeenCalledWith('scope', ['members', 'dm_only'])
+  expect(out.map((w) => w.id)).toEqual(['1', '2'])
+  expect(out[0]).toMatchObject({ sender: '', recipients: ['Bea', ''] })
+  expect(out[1]).toMatchObject({ sender: 'Ayla', recipients: [] })
+})
+
+test('listWhispers throws on a read error', async () => {
+  eq.mockReturnValue({
+    in: () => ({ order: () => ({ limit: () => Promise.resolve({ data: null, error: new Error('x') }) }) }),
+  })
+  const { listWhispers } = await load()
+  await expect(listWhispers('t1')).rejects.toThrow('Could not load the whispers')
 })
 
 test('getTable reads name and the turn flag', async () => {

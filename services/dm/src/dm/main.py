@@ -17,6 +17,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from dm.config import Settings
 from dm.tables import (
     AuthError,
+    BadRecipient,
     InvalidLink,
     NotAMember,
     NotCreator,
@@ -96,6 +97,25 @@ class PostMessageRequest(BaseModel):
         if not v.strip() or len(v) > 2000 or "\x00" in v:
             raise ValueError("body must be 1 to 2000 characters")
         return v  # stored exactly as sent
+
+
+class WhisperRequest(BaseModel):
+    body: str
+    recipient_ids: list[str]
+
+    @field_validator("body")
+    @classmethod
+    def _body_bounds(cls, v: str) -> str:
+        if not v.strip() or len(v) > 2000 or "\x00" in v:
+            raise ValueError("body must be 1 to 2000 characters")
+        return v
+
+    @field_validator("recipient_ids")
+    @classmethod
+    def _recipient_cap(cls, v: list[str]) -> list[str]:
+        if len(v) > 50:
+            raise ValueError("at most 50 recipients")
+        return v
 
 
 def bearer_token(request: Request) -> str | None:
@@ -229,6 +249,8 @@ def create_app(
             return action(parsed_id, user_id)
         except AuthError:
             return error_response(401, "unauthorized", "The access token is not valid.")
+        except BadRecipient:
+            return error_response(422, "bad_recipient", "A recipient is not a valid member of this table.")
         except NotAMember:
             return error_response(403, "not_a_member", "You are not a member of this table.")
         except NotCreator:
@@ -258,6 +280,25 @@ def create_app(
                     "body": msg.body,
                     "created_at": msg.created_at,
                 },
+            )
+
+        return _table_action(table_id, request, act)
+
+    @app.post("/tables/{table_id}/whispers", status_code=201)
+    def post_whisper(table_id: str, body: WhisperRequest, request: Request):
+        def act(parsed_id: UUID, user_id: str):
+            try:
+                recipients = [UUID(r) for r in body.recipient_ids]
+            except ValueError:
+                raise BadRecipient() from None
+            msg = store.whisper(parsed_id, user_id, body.body, recipients)
+            log.info(
+                "whisper_posted",
+                extra={"fields": {"table_id": str(msg.table_id), "scope": msg.scope}},
+            )
+            return JSONResponse(
+                status_code=201,
+                content={"message_id": str(msg.message_id), "scope": msg.scope},
             )
 
         return _table_action(table_id, request, act)

@@ -10,11 +10,13 @@ export interface Deps {
   revokeJoinLink(tableId: string): Promise<api.JoinLinkInfo>
   setTableClosed(tableId: string, closed: boolean): Promise<api.JoinLinkInfo>
   getUserId(): Promise<string>
-  listMembers(tableId: string): Promise<string[]>
+  listMembers(tableId: string): Promise<session.TableMember[]>
   findMyTable(): Promise<session.MyTable | null>
   sendMessage(tableId: string, body: string): Promise<void>
+  sendWhisper(tableId: string, body: string, recipientIds: string[]): Promise<void>
   startDmTurn(tableId: string): Promise<void>
   listMessages(tableId: string): Promise<session.TableMessage[]>
+  listWhispers(tableId: string): Promise<session.Whisper[]>
   getTable(tableId: string): Promise<session.TableInfo>
   subscribeTable(tableId: string, onChange: () => void): () => void
 }
@@ -35,8 +37,12 @@ export const liveDeps: Deps = {
   sendMessage: async (id, body) => {
     await api.sendMessage(id, body, await session.getAccessToken())
   },
+  sendWhisper: async (id, body, recipientIds) => {
+    await api.sendWhisper(id, body, recipientIds, await session.getAccessToken())
+  },
   startDmTurn: async (id) => api.startDmTurn(id, await session.getAccessToken()),
   listMessages: session.listMessages,
+  listWhispers: session.listWhispers,
   getTable: session.getTable,
   subscribeTable: session.subscribeTable,
 }

@@ -38,14 +38,24 @@ export async function getUserId(): Promise<string> {
   return data.session.user.id
 }
 
+export interface TableMember {
+  id: string
+  name: string
+  userId: string
+}
+
 /** Read-only; row-level security limits this to tables the user belongs to. */
-export async function listMembers(tableId: string): Promise<string[]> {
+export async function listMembers(tableId: string): Promise<TableMember[]> {
   const { data, error } = await supabase()
     .from('member')
-    .select('display_name')
+    .select('id, display_name, user_id')
     .eq('game_table_id', tableId)
   if (error) throw new Error('Could not load the members list.')
-  return ((data ?? []) as { display_name: string }[]).map((r) => r.display_name)
+  return ((data ?? []) as { id: string; display_name: string; user_id: string }[]).map((r) => ({
+    id: r.id,
+    name: r.display_name,
+    userId: r.user_id,
+  }))
 }
 
 export interface MyTable {
@@ -82,8 +92,9 @@ export const MESSAGE_LIMIT = 1000 // the service's PostgREST max_rows; the newes
 export async function listMessages(tableId: string): Promise<TableMessage[]> {
   const { data, error } = await supabase()
     .from('message')
-    .select('id, body, created_at, member(display_name)')
+    .select('id, body, created_at, member:member!member_id(display_name)')
     .eq('game_table_id', tableId)
+    .eq('scope', 'table') // the policy also returns the caller's whispers; the shared area shows table messages only
     .order('created_at', { ascending: false })
     .limit(MESSAGE_LIMIT)
   if (error) throw new Error('Could not load the messages.')
@@ -93,6 +104,43 @@ export async function listMessages(tableId: string): Promise<TableMessage[]> {
     body: r.body,
     created_at: r.created_at,
     sender: r.member?.display_name ?? '',
+  }))
+}
+
+export interface Whisper {
+  id: string
+  body: string
+  created_at: string
+  sender: string
+  /** Recipient names; empty for a whisper to the DM alone. */
+  recipients: string[]
+}
+
+/** Read-only; whispers the caller may read (row-level security), oldest first, the newest MESSAGE_LIMIT. */
+export async function listWhispers(tableId: string): Promise<Whisper[]> {
+  const { data, error } = await supabase()
+    .from('message')
+    .select(
+      'id, body, created_at, member:member!member_id(display_name), message_recipient(member(display_name))',
+    )
+    .eq('game_table_id', tableId)
+    .in('scope', ['members', 'dm_only'])
+    .order('created_at', { ascending: false })
+    .limit(MESSAGE_LIMIT)
+  if (error) throw new Error('Could not load the whispers.')
+  type Row = {
+    id: string
+    body: string
+    created_at: string
+    member: { display_name: string } | null
+    message_recipient: { member: { display_name: string } | null }[] | null
+  }
+  return ((data ?? []) as unknown as Row[]).reverse().map((r) => ({
+    id: r.id,
+    body: r.body,
+    created_at: r.created_at,
+    sender: r.member?.display_name ?? '',
+    recipients: (r.message_recipient ?? []).map((x) => x.member?.display_name ?? ''),
   }))
 }
 

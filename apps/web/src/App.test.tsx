@@ -21,9 +21,14 @@ function makeDeps(over: Partial<Deps> = {}): Deps {
       closed,
     })),
     getUserId: vi.fn().mockResolvedValue('me'),
-    listMembers: vi.fn().mockResolvedValue(['Borkur', 'Ayla']),
+    listMembers: vi.fn().mockResolvedValue([
+      { id: 'm1', name: 'Borkur', userId: 'u-b' },
+      { id: 'm2', name: 'Ayla', userId: 'u-a' },
+    ]),
     findMyTable: vi.fn().mockResolvedValue(null),
     sendMessage: vi.fn().mockResolvedValue(undefined),
+    sendWhisper: vi.fn().mockResolvedValue(undefined),
+    listWhispers: vi.fn().mockResolvedValue([]),
     startDmTurn: vi.fn().mockResolvedValue(undefined),
     listMessages: vi.fn().mockResolvedValue([]),
     getTable: vi.fn().mockResolvedValue({ name: "Dragon's Rest", dm_turn_started: false, created_by: 'someone' }),
@@ -204,12 +209,103 @@ describe('root restore', () => {
     const listMembers = vi
       .fn()
       .mockRejectedValueOnce(new Error('Could not load the members list.'))
-      .mockResolvedValueOnce(['Borkur'])
+      .mockResolvedValueOnce([{ id: 'm1', name: 'Borkur', userId: 'u-b' }])
     const deps = makeDeps({ findMyTable: vi.fn().mockResolvedValue({ id: 't1', name: 'T' }), listMembers })
     render(<App deps={deps} path="/" />)
     expect(await screen.findByRole('alert')).toHaveTextContent('members list')
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(await screen.findByText('Borkur')).toBeInTheDocument()
+  })
+})
+
+describe('whispers', () => {
+  const mine = { findMyTable: vi.fn().mockResolvedValue({ id: 't1', name: "Dragon's Rest" }) }
+  const members = [
+    { id: 'mA', name: 'Ayla', userId: 'me' },
+    { id: 'mB', name: 'Bea', userId: 'u-b' },
+    { id: 'mC', name: 'Cy', userId: 'u-c' },
+  ]
+  const base = { ...mine, listMembers: vi.fn().mockResolvedValue(members) }
+
+  it('E02-REQ-11 lists whispers apart from the shared area, with sender and recipients', async () => {
+    const deps = makeDeps({
+      ...base,
+      listWhispers: vi.fn().mockResolvedValue([
+        { id: 'w1', body: 'psst', created_at: 'c', sender: 'Ayla', recipients: ['Bea', 'Cy'] },
+        { id: 'w2', body: 'dm only', created_at: 'c', sender: '', recipients: [] },
+      ]),
+    })
+    render(<App deps={deps} path="/" />)
+    const list = await screen.findByRole('list', { name: 'Whispers' })
+    const items = within(list).getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('Ayla to Bea, Cy psst')
+    expect(items[1]).toHaveTextContent('(unnamed) to the DM dm only')
+    expect(within(screen.getByRole('list', { name: 'Messages' })).queryAllByRole('listitem')).toHaveLength(0)
+  })
+
+  it('E02-REQ-11 a live change shows a new whisper without a reload', async () => {
+    let fire!: () => void
+    const listWhispers = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([{ id: 'w1', body: 'for B', created_at: 'c', sender: 'Ayla', recipients: ['Bea'] }])
+    const deps = makeDeps({
+      ...base,
+      listWhispers,
+      subscribeTable: vi.fn().mockImplementation((_id: string, cb: () => void) => {
+        fire = cb
+        return () => {}
+      }),
+    })
+    render(<App deps={deps} path="/" />)
+    await screen.findByRole('list', { name: 'Whispers' })
+    fire()
+    expect(await screen.findByText(/for B/)).toBeInTheDocument()
+  })
+
+  it('E02-REQ-07 offers every other member and sends the chosen recipient ids', async () => {
+    const deps = makeDeps(base)
+    render(<App deps={deps} path="/" />)
+    const form = await screen.findByRole('form', { name: 'Whisper' })
+    expect(within(form).queryByLabelText('to Ayla')).not.toBeInTheDocument()
+    await userEvent.type(within(form).getByLabelText('Whisper message'), 'psst')
+    await userEvent.click(within(form).getByLabelText('to Bea'))
+    await userEvent.click(within(form).getByRole('button', { name: 'Send whisper' }))
+    await vi.waitFor(() => expect(deps.sendWhisper).toHaveBeenCalledTimes(1))
+    expect(deps.sendWhisper).toHaveBeenCalledWith('t1', 'psst', ['mB'])
+    expect(deps.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it('E02-REQ-08 with no one checked the whisper goes to the DM alone', async () => {
+    const deps = makeDeps(base)
+    render(<App deps={deps} path="/" />)
+    await userEvent.type(await screen.findByLabelText('Whisper message'), 'quiet')
+    await userEvent.click(screen.getByRole('button', { name: 'Send whisper' }))
+    await vi.waitFor(() => expect(deps.sendWhisper).toHaveBeenCalledWith('t1', 'quiet', []))
+  })
+
+  it.each([['empty', ''], ['2001 characters', 'a'.repeat(2001)]])(
+    'E02-REQ-07 rejects %s without a request',
+    async (_l, value) => {
+      const deps = makeDeps(base)
+      render(<App deps={deps} path="/" />)
+      const input = await screen.findByLabelText('Whisper message')
+      if (value) await userEvent.click(input), await userEvent.paste(value)
+      await userEvent.click(screen.getByRole('button', { name: 'Send whisper' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('1 to 2000')
+      expect(deps.sendWhisper).not.toHaveBeenCalled()
+    },
+  )
+
+  it('E02-REQ-09 shows a bad recipient error from the service', async () => {
+    const deps = makeDeps({
+      ...base,
+      sendWhisper: vi.fn().mockRejectedValue(new ApiError(422, 'bad_recipient', 'A recipient is not valid.')),
+    })
+    render(<App deps={deps} path="/" />)
+    await userEvent.type(await screen.findByLabelText('Whisper message'), 'x')
+    await userEvent.click(screen.getByRole('button', { name: 'Send whisper' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('A recipient is not valid.')
   })
 })
 

@@ -93,3 +93,15 @@ export function sendMessage(tableId: string, body: string, token: string): Promi
 export function startDmTurn(tableId: string, token: string): Promise<void> {
   return request<void>(`/tables/${encodeURIComponent(tableId)}/dm-turn`, token, {})
 }
+
+export function sendWhisper(
+  tableId: string,
+  body: string,
+  recipientIds: string[],
+  token: string,
+): Promise<SentMessage> {
+  return request<SentMessage>(`/tables/${encodeURIComponent(tableId)}/whispers`, token, {
+    body,
+    recipient_ids: recipientIds,
+  })
+}

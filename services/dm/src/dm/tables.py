@@ -29,6 +29,10 @@ class NotAMember(Exception):
     """The user is not a member of this table (or the table does not exist)."""
 
 
+class BadRecipient(Exception):
+    """A recipient is not a member of the table, or is the sender."""
+
+
 @dataclass(frozen=True)
 class StoredMessage:
     message_id: UUID
@@ -76,6 +80,10 @@ class TableStore(Protocol):
     def post_message(self, table_id: UUID, user_id: str, body: str) -> StoredMessage: ...
 
     def start_dm_turn(self, table_id: UUID, user_id: str) -> bool: ...
+
+    def whisper(
+        self, table_id: UUID, user_id: str, body: str, recipient_ids: list[UUID]
+    ) -> StoredMessage: ...
 
 
 class TokenVerifier(Protocol):
@@ -182,6 +190,36 @@ class SupabaseTableStore:
                 raise NotAMember() from None
             raise StorageError(type(exc).__name__) from None
 
+    def whisper(
+        self, table_id: UUID, user_id: str, body: str, recipient_ids: list[UUID]
+    ) -> StoredMessage:
+        try:
+            res = self._client.rpc(
+                "whisper",
+                {
+                    "p_table_id": str(table_id),
+                    "p_user_id": user_id,
+                    "p_body": body,
+                    "p_recipient_ids": [str(r) for r in recipient_ids],
+                },
+            ).execute()
+            row = res.data[0] if isinstance(res.data, list) else res.data
+            return StoredMessage(
+                UUID(row["message_id"]),
+                UUID(row["game_table_id"]),
+                UUID(row["member_id"]),
+                row["scope"],
+                row["body"],
+                row["created_at"],
+            )
+        except Exception as exc:
+            code = getattr(exc, "code", None)
+            if code == "DM403":
+                raise NotAMember() from None
+            if code == "DM422":
+                raise BadRecipient() from None
+            raise StorageError(type(exc).__name__) from None
+
     def start_dm_turn(self, table_id: UUID, user_id: str) -> bool:
         try:
             self._client.rpc(
@@ -217,7 +255,10 @@ class SupabaseTokenVerifier:
             raise AuthError()
         if res.status_code != 200:
             raise StorageError("auth_unavailable")
-        sub = res.json().get("id")
+        try:
+            sub = res.json().get("id")
+        except (ValueError, AttributeError):
+            raise StorageError("auth_bad_reply") from None
         if not sub:
             raise AuthError()
         return sub

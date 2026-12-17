@@ -1,8 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
-vi.mock('./api', () => ({ createTable: vi.fn(), joinTable: vi.fn(), getJoinLink: vi.fn(), revokeJoinLink: vi.fn(), setTableClosed: vi.fn(), sendMessage: vi.fn(), startDmTurn: vi.fn() }))
+vi.mock('./api', () => ({ createTable: vi.fn(), joinTable: vi.fn(), getJoinLink: vi.fn(), revokeJoinLink: vi.fn(), setTableClosed: vi.fn(), sendMessage: vi.fn(), sendWhisper: vi.fn(), startDmTurn: vi.fn() }))
 vi.mock('./session', () => ({ getAccessToken: vi.fn(), listMembers: vi.fn(), findMyTable: vi.fn(),
-  listMessages: vi.fn(), getTable: vi.fn(), getUserId: vi.fn(), subscribeTable: vi.fn() }))
+  listMessages: vi.fn(), listWhispers: vi.fn(), getTable: vi.fn(), getUserId: vi.fn(), subscribeTable: vi.fn() }))
 
 import * as api from './api'
 import * as session from './session'
@@ -39,8 +39,8 @@ test('ensureSession fetches a token', async () => {
 })
 
 test('listMembers reads through the session module', async () => {
-  vi.mocked(session.listMembers).mockResolvedValue(['A'])
-  expect(await liveDeps.listMembers('t1')).toEqual(['A'])
+  vi.mocked(session.listMembers).mockResolvedValue([{ id: 'm', name: 'A', userId: 'u' }])
+  expect(await liveDeps.listMembers('t1')).toEqual([{ id: 'm', name: 'A', userId: 'u' }])
 })
 
 test('findMyTable reads through the session module', async () => {
@@ -53,4 +53,9 @@ test('sendMessage and startDmTurn pass the table id and the token', async () => 
   expect(api.sendMessage).toHaveBeenCalledWith('t1', 'hi', 'tok')
   await liveDeps.startDmTurn('t1')
   expect(api.startDmTurn).toHaveBeenCalledWith('t1', 'tok')
+})
+
+test('sendWhisper passes the table id, text, recipient ids and the token', async () => {
+  await liveDeps.sendWhisper('t1', 'psst', ['m2'])
+  expect(api.sendWhisper).toHaveBeenCalledWith('t1', 'psst', ['m2'], 'tok')
 })

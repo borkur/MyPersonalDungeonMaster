@@ -21,7 +21,8 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
   type Data = {
     name: string
     dmTurn: boolean
-    members: string[]
+    members: { id: string; name: string; userId: string }[]
+    whispers: { id: string; body: string; sender: string; recipients: string[] }[]
     link: { join_link: string; closed: boolean } | null
     messages: { id: string; body: string; sender: string }[]
   }
@@ -29,6 +30,9 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [text, setText] = useState('')
+  const [whisperText, setWhisperText] = useState('')
+  const [picked, setPicked] = useState<string[]>([])
+  const [me, setMe] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -40,10 +44,11 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
     async function load() {
       const mine = ++latest.current
       try {
-        const [info, members, messages, userId] = await Promise.all([
+        const [info, members, messages, whispers, userId] = await Promise.all([
           deps.getTable(tableId),
           deps.listMembers(tableId),
           deps.listMessages(tableId),
+          deps.listWhispers(tableId),
           deps.getUserId(),
         ])
         let link: { join_link: string; closed: boolean } | null = null
@@ -55,7 +60,8 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
           }
         }
         if (cancelled || mine !== latest.current) return
-        setData({ name: info.name, dmTurn: info.dm_turn_started, members, link, messages })
+        setData({ name: info.name, dmTurn: info.dm_turn_started, members, whispers, link, messages })
+        setMe(userId)
         setLoadError(null)
       } catch (e) {
         if (!cancelled && mine === latest.current) setLoadError(errorMessage(e))
@@ -81,6 +87,26 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
     try {
       await deps.sendMessage(tableId, text)
       setText('')
+      await reload.current()
+    } catch (err) {
+      setActionError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function sendWhisper(e: React.FormEvent) {
+    e.preventDefault()
+    if (!whisperText.trim() || [...whisperText].length > 2000) {
+      setActionError('Enter a whisper of 1 to 2000 characters.')
+      return
+    }
+    setActionError(null)
+    setBusy(true)
+    try {
+      await deps.sendWhisper(tableId, whisperText, picked)
+      setWhisperText('')
+      setPicked([])
       await reload.current()
     } catch (err) {
       setActionError(errorMessage(err))
@@ -143,14 +169,23 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
         </section>
       )}
       <ul aria-label="Members">
-        {data.members.map((m, i) => (
-          <li key={i}>{m || '(unnamed)'}</li>
+        {data.members.map((m) => (
+          <li key={m.id}>{m.name || '(unnamed)'}</li>
         ))}
       </ul>
       <ul aria-label="Messages">
         {data.messages.map((m) => (
           <li key={m.id}>
             <strong>{m.sender || '(unnamed)'}</strong> {m.body}
+          </li>
+        ))}
+      </ul>
+      <ul aria-label="Whispers">
+        {data.whispers.map((w) => (
+          <li key={w.id}>
+            <strong>{w.sender || '(unnamed)'}</strong>{' '}
+            {w.recipients.length ? `to ${w.recipients.map((r) => r || '(unnamed)').join(', ')}` : 'to the DM'}{' '}
+            {w.body}
           </li>
         ))}
       </ul>
@@ -163,6 +198,29 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
         </label>
         <button type="submit" disabled={busy}>
           Send
+        </button>
+      </form>
+      <form aria-label="Whisper" onSubmit={sendWhisper}>
+        <label>
+          Whisper message
+          <input value={whisperText} onChange={(e) => setWhisperText(e.target.value)} />
+        </label>
+        {data.members
+          .filter((m) => m.userId !== me)
+          .map((m) => (
+            <label key={m.id}>
+              <input
+                type="checkbox"
+                checked={picked.includes(m.id)}
+                onChange={(e) =>
+                  setPicked((p) => (e.target.checked ? [...p, m.id] : p.filter((x) => x !== m.id)))
+                }
+              />
+              to {m.name || '(unnamed)'}
+            </label>
+          ))}
+        <button type="submit" disabled={busy}>
+          Send whisper
         </button>
       </form>
       <button type="button" onClick={dmTurn}>
