@@ -1,13 +1,13 @@
 # Walkthrough: story 2.2, the creator manages the table's join link
 
-Target: commit `29ff5ae` (pushed to main). Current block: 6.
+Target: commit `29ff5ae` (pushed to main). Status: complete.
 
 - [x] **1. Intent**
 - [x] **2. Broad strokes**
 - [x] **3. The database: token, closed flag and the join functions**
 - [x] **4. The DM service: join by token and the creator endpoints**
 - [x] **5. The web app: join by token and the creator's controls**
-- [ ] **6. Periphery** (current)
+- [x] **6. Periphery**
 
 ## 1. Intent
 
