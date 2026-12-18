@@ -14,6 +14,8 @@ class Settings:
     supabase_service_role_key: str
     supabase_anon_key: str
     public_base_url: str
+    anthropic_api_key: str
+    extractor_model: str
     # Extra browser origins allowed besides the one in public_base_url. Optional.
     cors_origins: tuple[str, ...] = ()
 
@@ -24,6 +26,8 @@ class Settings:
             "supabase_service_role_key": "SUPABASE_SERVICE_ROLE_KEY",
             "supabase_anon_key": "SUPABASE_ANON_KEY",
             "public_base_url": "PUBLIC_BASE_URL",
+            "anthropic_api_key": "ANTHROPIC_API_KEY",
+            "extractor_model": "EXTRACTOR_MODEL",
         }
         values = {k: os.environ.get(v, "").strip() for k, v in names.items()}
         missing = [names[k] for k, v in values.items() if not v]

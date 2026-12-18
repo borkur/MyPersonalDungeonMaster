@@ -219,7 +219,7 @@ test.each([
   await expect(getTable('t1')).rejects.toThrow('Could not load the table')
 })
 
-test('subscribeTable registers both filters, signals changes and unsubscribes', async () => {
+test('subscribeTable registers its filters, signals changes and unsubscribes', async () => {
   on.mockReturnValue(fakeChannel)
   subscribe.mockReturnValue(fakeChannel)
   const { subscribeTable } = await load()
@@ -236,15 +236,46 @@ test('subscribeTable registers both filters, signals changes and unsubscribes', 
     { event: 'UPDATE', schema: 'public', table: 'game_table', filter: 'id=eq.t1' },
     expect.any(Function),
   )
+  expect(on).toHaveBeenCalledWith(
+    'postgres_changes',
+    { event: '*', schema: 'public', table: 'side_chat_question', filter: 'game_table_id=eq.t1' },
+    expect.any(Function),
+  )
   expect(subscribe).toHaveBeenCalled()
   for (const call of on.mock.calls) call[2]({ new: {} })
-  expect(onChange).toHaveBeenCalledTimes(2)
+  expect(onChange).toHaveBeenCalledTimes(3)
   // each (re)connect re-reads; other statuses do not
   const status = subscribe.mock.calls[0][0]
   status('CHANNEL_ERROR')
-  expect(onChange).toHaveBeenCalledTimes(2)
-  status('SUBSCRIBED')
   expect(onChange).toHaveBeenCalledTimes(3)
+  status('SUBSCRIBED')
+  expect(onChange).toHaveBeenCalledTimes(4)
   off()
   expect(removeChannel).toHaveBeenCalledWith(fakeChannel)
+})
+
+test('listSideChat reads the table side chat oldest first with the speaker user id', async () => {
+  const limit = vi.fn()
+  eq.mockReturnValue({ order })
+  order.mockReturnValue({ limit })
+  limit.mockResolvedValue({
+    data: [
+      { id: '2', body: 'b', created_at: 'c2', answer: true, speaker: { user_id: 'u1' } },
+      { id: '1', body: 'a', created_at: 'c1', answer: null, speaker: null },
+    ],
+    error: null,
+  })
+  const { listSideChat } = await load()
+  const out = await listSideChat('t1')
+  expect(from).toHaveBeenCalledWith('side_chat_question')
+  expect(eq).toHaveBeenCalledWith('game_table_id', 't1')
+  expect(out.map((q) => q.id)).toEqual(['1', '2'])
+  expect(out[0]).toMatchObject({ speakerUserId: '', answer: null })
+  expect(out[1]).toMatchObject({ speakerUserId: 'u1', answer: true })
+})
+
+test('listSideChat throws on a read error', async () => {
+  eq.mockReturnValue({ order: () => ({ limit: () => Promise.resolve({ data: null, error: new Error('x') }) }) })
+  const { listSideChat } = await load()
+  await expect(listSideChat('t1')).rejects.toThrow('Could not load the side chat')
 })

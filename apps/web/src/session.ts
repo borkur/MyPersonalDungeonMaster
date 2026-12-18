@@ -144,6 +144,41 @@ export async function listWhispers(tableId: string): Promise<Whisper[]> {
   }))
 }
 
+export interface SideChatQuestion {
+  id: string
+  body: string
+  created_at: string
+  /** The speaker's user id: only that member gets the yes and no controls. */
+  speakerUserId: string
+  /** null while open, else the speaker's answer (true: about the game). */
+  answer: boolean | null
+}
+
+/** Read-only; every member of the table may read its side chat (row-level security). Oldest first. */
+export async function listSideChat(tableId: string): Promise<SideChatQuestion[]> {
+  const { data, error } = await supabase()
+    .from('side_chat_question')
+    .select('id, body, created_at, answer, speaker:member!speaker_member_id(user_id)')
+    .eq('game_table_id', tableId)
+    .order('created_at', { ascending: false })
+    .limit(MESSAGE_LIMIT)
+  if (error) throw new Error('Could not load the side chat.')
+  type Row = {
+    id: string
+    body: string
+    created_at: string
+    answer: boolean | null
+    speaker: { user_id: string } | null
+  }
+  return ((data ?? []) as unknown as Row[]).reverse().map((r) => ({
+    id: r.id,
+    body: r.body,
+    created_at: r.created_at,
+    speakerUserId: r.speaker?.user_id ?? '',
+    answer: r.answer,
+  }))
+}
+
 export interface TableInfo {
   name: string
   dm_turn_started: boolean
@@ -162,7 +197,7 @@ export async function getTable(tableId: string): Promise<TableInfo> {
   return { name: row.name, dm_turn_started: row.dm_turn_started, created_by: row.created_by }
 }
 
-/** Live signal: calls onChange on a new message or a change to the table, and each time the
+/** Live signal: calls onChange on a new message, a new or answered side-chat question, or a change to the table, and each time the
  * channel (re)connects, so anything missed while it was down is re-read. Returns an unsubscribe. */
 export function subscribeTable(tableId: string, onChange: () => void): () => void {
   const sb = supabase()
@@ -171,6 +206,11 @@ export function subscribeTable(tableId: string, onChange: () => void): () => voi
     .on(
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'message', filter: `game_table_id=eq.${tableId}` },
+      () => onChange(),
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'side_chat_question', filter: `game_table_id=eq.${tableId}` },
       () => onChange(),
     )
     .on(

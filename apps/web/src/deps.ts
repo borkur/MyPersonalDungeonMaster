@@ -19,6 +19,8 @@ export interface Deps {
   startDmTurn(tableId: string): Promise<void>
   listMessages(tableId: string): Promise<session.TableMessage[]>
   listWhispers(tableId: string): Promise<session.Whisper[]>
+  listSideChat(tableId: string): Promise<session.SideChatQuestion[]>
+  answerSideChat(tableId: string, questionId: string, relevant: boolean): Promise<void>
   getTable(tableId: string): Promise<session.TableInfo>
   subscribeTable(tableId: string, onChange: () => void): () => void
 }
@@ -46,6 +48,10 @@ export const liveDeps: Deps = {
   startDmTurn: async (id) => api.startDmTurn(id, await session.getAccessToken()),
   listMessages: session.listMessages,
   listWhispers: session.listWhispers,
+  listSideChat: session.listSideChat,
+  answerSideChat: async (id, questionId, relevant) => {
+    await api.answerSideChat(id, questionId, relevant, await session.getAccessToken())
+  },
   getTable: session.getTable,
   subscribeTable: session.subscribeTable,
 }

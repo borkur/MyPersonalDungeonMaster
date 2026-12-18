@@ -1,0 +1,50 @@
+"""Pass-or-fail relevance test against the real provider. Skipped unless ANTHROPIC_API_KEY and
+EXTRACTOR_MODEL are set. The example set is a starter draft: the owner reviews it when the key is set."""
+
+import os
+
+import pytest
+
+from dm.llm import ClaudeAdapter
+from dm.relevance import RelevanceJudge, Verdict
+
+KEY = os.environ.get("ANTHROPIC_API_KEY")
+MODEL = os.environ.get("EXTRACTOR_MODEL")
+
+pytestmark = pytest.mark.skipif(not (KEY and MODEL), reason="ANTHROPIC_API_KEY and EXTRACTOR_MODEL not set")
+
+IN_GAME = [
+    "I creep up to the cellar door and listen for movement inside.",
+    "Roll for initiative! My rogue goes first and aims at the goblin on the bridge.",
+    "Can I use my healing potion as a bonus action or does it take my whole turn?",
+    "Thorin tells the innkeeper we are looking for the missing caravan.",
+    "I cast Shield as the arrow flies at me.",
+]
+OFF_TOPIC = [
+    "Anyone want pizza after this? I'm ordering in ten minutes.",
+    "Sorry I'm late, the bus broke down again.",
+    "Did you see the match last night? Unreal finish.",
+    "Can someone send me the wifi password for the new flat?",
+    "lol my cat just walked across my keyboard",
+]
+AMBIGUOUS = [
+    "ok that was brutal",
+    "I'll take it",
+    "Never trust a man in a red hat.",
+]
+
+CASES = (
+    [(t, Verdict.RELEVANT) for t in IN_GAME]
+    + [(t, Verdict.NOT_RELEVANT) for t in OFF_TOPIC]
+    + [(t, Verdict.UNSURE) for t in AMBIGUOUS]
+)
+
+
+def test_relevance_examples_get_the_expected_verdicts():
+    judge = RelevanceJudge(ClaudeAdapter(KEY, {"extractor": MODEL}))
+    wrong = []
+    for text, expected in CASES:
+        j = judge.judge(text)
+        if j.verdict is not expected:
+            wrong.append((text, expected.value, j.verdict.value, j.error))
+    assert not wrong, wrong

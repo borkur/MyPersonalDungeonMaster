@@ -6,6 +6,8 @@ from fastapi.testclient import TestClient
 
 from dm.main import create_app, web_origin
 from dm.tables import (
+    AlreadyAnswered,
+    Answered,
     AuthError,
     BadRecipient,
     CreatedTable,
@@ -14,6 +16,7 @@ from dm.tables import (
     Member,
     NotAMember,
     NotCreator,
+    NotSpeaker,
     StorageError,
     StoredMessage,
     TableClosed,
@@ -31,11 +34,16 @@ class FakeStore:
     def __init__(self):
         self.calls = []
         self.fail = False
+        self.fail_commit = False
+        self.names = {}
         self.tokens = {}  # token -> table id
         self.closed = set()
         self.creators = {}  # table id -> creator user id
         self.members = {}
         self.turn_started = set()
+        self.relevance = {}  # message id -> marker
+        self.messages = {}  # message id -> StoredMessage
+        self.questions = {}  # question id -> dict
 
     def create_table(self, name, user_id):
         if self.fail:
@@ -104,10 +112,53 @@ class FakeStore:
             raise NotAMember()
         self.calls.append(("message", table_id, user_id, body))
         self.turn_started.discard(table_id)
-        return StoredMessage(
+        msg = StoredMessage(
             uuid.uuid4(), table_id, self.members[(table_id, user_id)], "table", body,
             "2026-12-16T00:00:00+00:00",
         )
+        self.relevance[msg.message_id] = "pending"
+        self.messages[msg.message_id] = msg
+        return msg
+
+    def set_message_relevance(self, message_id, relevance):
+        if self.fail_commit:
+            raise StorageError("down")
+        if self.relevance.get(message_id) != "pending":
+            return False
+        self.relevance[message_id] = relevance
+        return True
+
+    def member_display_name(self, member_id):
+        return self.names.get(member_id, "Ayla")
+
+    def post_side_chat_question(self, message_id, body):
+        if self.fail_commit:
+            raise StorageError("down")
+        if self.relevance.get(message_id) != "pending":
+            return None
+        self.relevance[message_id] = "asked"
+        qid = uuid.uuid4()
+        msg = self.messages[message_id]
+        self.questions[qid] = {
+            "table": msg.table_id, "message": message_id, "speaker": msg.member_id,
+            "body": body, "answer": None,
+        }
+        return qid
+
+    def answer_side_chat_question(self, table_id, question_id, user_id, relevant):
+        if self.fail:
+            raise StorageError("down")
+        me = self.members.get((table_id, user_id))
+        q = self.questions.get(question_id)
+        if me is None or q is None or q["table"] != table_id:
+            raise NotAMember()
+        if q["speaker"] != me:
+            raise NotSpeaker()
+        if q["answer"] is not None:
+            raise AlreadyAnswered()
+        q["answer"] = relevant
+        self.relevance[q["message"]] = "kept" if relevant else "dropped"
+        return Answered(question_id, q["message"], relevant, "2026-12-18T00:00:00+00:00")
 
     def whisper(self, table_id, user_id, body, recipient_ids):
         if self.fail:
@@ -134,9 +185,9 @@ class FakeStore:
         return True
 
 
-def client(store=None):
+def client(store=None, judge=None):
     store = store or FakeStore()
-    app = create_app(store, FakeVerifier(), "https://dm.example/")
+    app = create_app(store, FakeVerifier(), "https://dm.example/", judge=judge)
     return TestClient(app, raise_server_exceptions=False), store
 
 
@@ -432,6 +483,8 @@ def test_settings_read_cors_origins_from_the_environment(monkeypatch):
         "SUPABASE_SERVICE_ROLE_KEY": "svc",
         "SUPABASE_ANON_KEY": "anon",
         "PUBLIC_BASE_URL": "https://web.example",
+        "ANTHROPIC_API_KEY": "key",
+        "EXTRACTOR_MODEL": "some-model",
     }.items():
         monkeypatch.setenv(k, v)
     monkeypatch.delenv("CORS_ORIGINS", raising=False)
@@ -629,3 +682,233 @@ def test_auth_non_json_reply_is_storage_unavailable(monkeypatch):
     c = TestClient(app, raise_server_exceptions=False)
     r = c.post("/tables", json={"name": "T"}, headers=AUTH)
     assert r.status_code == 503 and r.json()["error"]["code"] == "storage_unavailable"
+
+
+# --- Relevance judging and the side chat (E02-REQ-12..20) ---
+
+import json
+import logging
+
+from dm.llm import FakeLlm, LlmError
+from dm.main import JsonFormatter
+from dm.relevance import RelevanceJudge
+
+
+def verdict(v):
+    return json.dumps({"verdict": v})
+
+
+def judged(reply, store=None):
+    """A member's table plus a judge scripted with `reply`; returns client, store, llm."""
+    llm = FakeLlm(reply)
+    store = store or FakeStore()
+    store.members[(TID, USER)] = uuid.uuid4()
+    c, _ = client(store, RelevanceJudge(llm))
+    return c, store, llm
+
+
+def post_shared(c, text="I draw my sword"):
+    r = c.post(f"/tables/{TID}/messages", json={"body": text}, headers=AUTH)
+    assert r.status_code == 201
+    return uuid.UUID(r.json()["message_id"])
+
+
+def test_judge_asks_the_model_once_with_only_the_text():
+    c, store, llm = judged(verdict("relevant"))
+    mid = post_shared(c, "I draw my sword")
+    assert len(llm.calls) == 1
+    tier, system, user = llm.calls[0]
+    assert tier == "extractor"
+    assert json.loads(user) == {"message": "I draw my sword"}
+    assert str(TID) not in user and USER not in user
+    assert store.relevance[mid] == "kept"
+
+
+def test_not_relevant_is_dropped_with_no_question():
+    c, store, _ = judged(verdict("not_relevant"))
+    mid = post_shared(c, "pizza?")
+    assert store.relevance[mid] == "dropped" and store.questions == {}
+
+
+def test_unsure_posts_a_question_naming_speaker_and_message():
+    store = FakeStore()
+    c, store, _ = judged(verdict("unsure"), store)
+    mid = post_shared(c, "maybe")
+    assert store.relevance[mid] == "asked"
+    (q,) = store.questions.values()
+    assert q["body"] == 'Ayla said: "maybe" Was that about the game?'
+    assert q["answer"] is None and q["speaker"] == store.messages[mid].member_id
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        LlmError("APIConnectionError"),
+        RuntimeError("boom"),
+        "relevant",
+        "not json",
+        verdict("maybe"),
+        json.dumps({"verdict": "relevant", "extra": 1}),
+        json.dumps(["relevant"]),
+        "",
+    ],
+)
+def test_failure_or_invalid_result_is_unsure_and_keeps_nothing(reply):
+    c, store, llm = judged(reply)
+    mid = post_shared(c)
+    assert len(llm.calls) == 1  # no retry
+    assert store.relevance[mid] == "asked" and len(store.questions) == 1
+
+
+def test_a_whisper_is_never_judged():
+    c, store, other = whisper_table()
+    llm = FakeLlm(verdict("relevant"))
+    c, _ = client(store, RelevanceJudge(llm))
+    r = c.post(f"/tables/{TID}/whispers", json={"body": "secret", "recipient_ids": [str(other)]}, headers=AUTH)
+    assert r.status_code == 201
+    assert llm.calls == [] and store.relevance == {}
+
+
+def test_the_201_does_not_wait_for_the_judge_commit_failing():
+    c, store, _ = judged(verdict("relevant"))
+    store.fail_commit = True
+    r = c.post(f"/tables/{TID}/messages", json={"body": "hi"}, headers=AUTH)
+    assert r.status_code == 201
+    assert set(store.relevance.values()) == {"pending"}  # nothing kept
+
+
+def test_without_a_judge_a_message_stays_pending():
+    c, store = member_table()
+    mid = post_shared(c)
+    assert store.relevance[mid] == "pending"
+
+
+def test_judge_logs_hold_no_message_text():
+    records = []
+
+    class Grab(logging.Handler):
+        def emit(self, record):
+            records.append(JsonFormatter().format(record))
+
+    logger = logging.getLogger("dm")
+    h = Grab()
+    logger.addHandler(h)
+    try:
+        for reply in (verdict("unsure"), RuntimeError("secret-words leaked")):
+            c, store, _ = judged(reply)
+            post_shared(c, "secret-words")
+    finally:
+        logger.removeHandler(h)
+    out = "\n".join(records)
+    assert "secret-words" not in out
+    assert '"input_tokens": 10' in out and "latency_ms" in out and "RuntimeError" in out
+
+
+def asked_question():
+    c, store, _ = judged(verdict("unsure"))
+    mid = post_shared(c, "maybe")
+    (qid,) = store.questions
+    return c, store, mid, qid
+
+
+@pytest.mark.parametrize("relevant,marker", [(True, "kept"), (False, "dropped")])
+def test_speaker_answers_and_settles_the_message(relevant, marker):
+    c, store, mid, qid = asked_question()
+    r = c.post(f"/tables/{TID}/side-chat/{qid}/answer", json={"relevant": relevant}, headers=AUTH)
+    assert r.status_code == 200 and r.json()["relevant"] is relevant
+    assert store.relevance[mid] == marker and store.questions[qid]["answer"] is relevant
+
+
+def test_another_member_cannot_answer():
+    c, store, mid, qid = asked_question()
+    store.members[(TID, OTHER)] = uuid.uuid4()
+    c2 = TestClient(
+        create_app(store, OtherVerifier(), "https://dm.example/"), raise_server_exceptions=False
+    )
+    r = c2.post(
+        f"/tables/{TID}/side-chat/{qid}/answer", json={"relevant": True},
+        headers={"Authorization": "Bearer other"},
+    )
+    assert r.status_code == 403 and r.json()["error"]["code"] == "not_speaker"
+    assert store.relevance[mid] == "asked" and store.questions[qid]["answer"] is None
+
+
+def test_a_second_answer_is_409_and_changes_nothing():
+    c, store, mid, qid = asked_question()
+    url = f"/tables/{TID}/side-chat/{qid}/answer"
+    assert c.post(url, json={"relevant": True}, headers=AUTH).status_code == 200
+    r = c.post(url, json={"relevant": False}, headers=AUTH)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "already_answered"
+    assert store.relevance[mid] == "kept"
+
+
+def test_answer_auth_membership_and_bad_input():
+    c, store, mid, qid = asked_question()
+    url = f"/tables/{TID}/side-chat/{qid}/answer"
+    assert c.post(url, json={"relevant": True}).status_code == 401
+    assert c.post(url, json={"relevant": "maybe"}, headers=AUTH).status_code == 422
+    for u in (f"/tables/{uuid.uuid4()}/side-chat/{qid}/answer", f"/tables/{TID}/side-chat/{uuid.uuid4()}/answer",
+              f"/tables/{TID}/side-chat/not-an-id/answer"):
+        r = c.post(u, json={"relevant": True}, headers=AUTH)
+        assert r.status_code == 403 and r.json()["error"]["code"] == "not_a_member"
+    assert store.relevance[mid] == "asked"
+    store.fail = True
+    assert c.post(url, json={"relevant": True}, headers=AUTH).status_code == 503
+
+
+def test_unanswered_question_keeps_nothing():
+    c, store, mid, qid = asked_question()
+    assert store.relevance[mid] == "asked"
+
+
+def test_unreachable_provider_turns_every_message_into_a_question():
+    llm = FakeLlm(LlmError("APIConnectionError"))
+    store = FakeStore()
+    store.members[(TID, USER)] = uuid.uuid4()
+    c, _ = client(store, RelevanceJudge(llm))
+    ids = [post_shared(c, f"m{i}") for i in range(3)]
+    assert {store.relevance[i] for i in ids} == {"asked"} and len(store.questions) == 3
+
+
+def test_settings_require_the_key_and_model(monkeypatch):
+    from dm.config import ConfigError, Settings
+
+    for k, v in {
+        "SUPABASE_URL": "http://s", "SUPABASE_SERVICE_ROLE_KEY": "svc",
+        "SUPABASE_ANON_KEY": "anon", "PUBLIC_BASE_URL": "https://web.example",
+        "ANTHROPIC_API_KEY": "key", "EXTRACTOR_MODEL": "m",
+    }.items():
+        monkeypatch.setenv(k, v)
+    assert Settings.from_env().extractor_model == "m"
+    for k in ("ANTHROPIC_API_KEY", "EXTRACTOR_MODEL"):
+        monkeypatch.delenv(k)
+        with pytest.raises(ConfigError, match=k):
+            Settings.from_env()
+        monkeypatch.setenv(k, "x")
+
+
+def test_claude_adapter_makes_one_call_with_the_configured_model(monkeypatch):
+    import anthropic
+    from types import SimpleNamespace
+    from dm.llm import ClaudeAdapter
+
+    seen = {}
+
+    class FakeMessages:
+        def create(self, **kw):
+            seen.update(kw)
+            return SimpleNamespace(
+                content=[SimpleNamespace(type="text", text=verdict("relevant"))],
+                usage=SimpleNamespace(input_tokens=7, output_tokens=3),
+            )
+
+    class FakeClient:
+        def __init__(self, **kw):
+            seen["client"] = kw
+            self.messages = FakeMessages()
+
+    monkeypatch.setattr(anthropic, "Anthropic", FakeClient)
+    reply = ClaudeAdapter("k", {"extractor": "cfg-model"}).complete("extractor", "sys", "usr")
+    assert seen["model"] == "cfg-model" and seen["client"]["max_retries"] == 0
+    assert "tools" not in seen
+    assert reply.usage.input_tokens == 7

@@ -118,4 +118,73 @@ describe.skipIf(!configured)('Realtime under row-level security', () => {
     expect(sorted('c')).toEqual(['message:shared', 'turn'])
     expect(sorted('outsider')).toEqual([])
   }, 90000)
+
+  it('delivers side-chat questions and answers to every member, not to outsiders', async () => {
+    const opts = { auth: { persistSession: false, autoRefreshToken: false } }
+    const service = createClient(URL!, SERVICE!, opts)
+    const make = async () => {
+      const c = createClient(URL!, ANON!, opts)
+      const { data, error } = await c.auth.signInAnonymously()
+      if (error || !data.user) throw new Error('sign-in failed')
+      return { c, id: data.user.id }
+    }
+    const [a, b, outsider] = [await make(), await make(), await make()]
+    const created = await service.rpc('create_game_table', { p_name: 'Side chat', p_user_id: a.id })
+    expect(created.error).toBeNull()
+    const row = (created.data as { game_table_id: string; member_id: string }[])[0]
+    const tableId = row.game_table_id
+    const added = await service
+      .from('member')
+      .insert({ game_table_id: tableId, user_id: b.id, display_name: 'B' })
+    expect(added.error).toBeNull()
+
+    const seen = new Map<string, string[]>()
+    const subscribe = (name: string, client: SupabaseClient<any, any, any>) =>
+      new Promise<void>((resolve, reject) => {
+        const events: string[] = []
+        seen.set(name, events)
+        const timer = setTimeout(() => reject(new Error(`${name} did not subscribe`)), 10000)
+        client
+          .channel(`sc-${name}-${tableId}`)
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'side_chat_question', filter: `game_table_id=eq.${tableId}` },
+            (p) =>
+              events.push(
+                `${p.eventType}:${(p.new as { answer: boolean | null }).answer === null ? 'open' : 'answered'}`,
+              ),
+          )
+          .subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+              clearTimeout(timer)
+              resolve()
+            }
+          })
+      })
+    await Promise.all([subscribe('a', a.c), subscribe('b', b.c), subscribe('outsider', outsider.c)])
+    await sleep(3000)
+
+    const msg = await service
+      .from('message')
+      .insert({ game_table_id: tableId, member_id: row.member_id, scope: 'table', body: 'maybe', relevance: 'pending' })
+      .select('id')
+      .single()
+    expect(msg.error).toBeNull()
+    const q = await service.rpc('post_side_chat_question', { p_message_id: msg.data!.id, p_body: 'A said: "maybe"' })
+    expect(q.error).toBeNull()
+    await waitFor(() => (seen.get('a')?.length ?? 0) >= 1 && (seen.get('b')?.length ?? 0) >= 1)
+    const answered = await service.rpc('answer_side_chat_question', {
+      p_table_id: tableId,
+      p_question_id: q.data,
+      p_user_id: a.id,
+      p_relevant: true,
+    })
+    expect(answered.error).toBeNull()
+    await waitFor(() => (seen.get('a')?.length ?? 0) >= 2 && (seen.get('b')?.length ?? 0) >= 2)
+    await sleep(1500)
+
+    expect(seen.get('a')).toEqual(['INSERT:open', 'UPDATE:answered'])
+    expect(seen.get('b')).toEqual(['INSERT:open', 'UPDATE:answered'])
+    expect(seen.get('outsider')).toEqual([])
+  }, 60000)
 })

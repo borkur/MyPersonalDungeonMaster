@@ -30,6 +30,8 @@ function makeDeps(over: Partial<Deps> = {}): Deps {
     sendMessage: vi.fn().mockResolvedValue(undefined),
     sendWhisper: vi.fn().mockResolvedValue(undefined),
     listWhispers: vi.fn().mockResolvedValue([]),
+    listSideChat: vi.fn().mockResolvedValue([]),
+    answerSideChat: vi.fn().mockResolvedValue(undefined),
     startDmTurn: vi.fn().mockResolvedValue(undefined),
     listMessages: vi.fn().mockResolvedValue([]),
     getTable: vi.fn().mockResolvedValue({ name: "Dragon's Rest", dm_turn_started: false, created_by: 'someone' }),
@@ -586,5 +588,79 @@ describe('join link management', () => {
     render(<App deps={deps} path="/" />)
     expect(await screen.findByText('Borkur')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Revoke link' })).not.toBeInTheDocument()
+  })
+})
+
+describe('side chat', () => {
+  const base = {
+    findMyTable: vi.fn().mockResolvedValue({ id: 't1', name: "Dragon's Rest" }),
+    getUserId: vi.fn().mockResolvedValue('u-me'),
+  }
+  const open = { id: 'q1', body: 'Ayla said: "maybe" Was that about the game?', created_at: 'c', speakerUserId: 'u-me', answer: null }
+
+  it('E02-REQ-16 shows the question to every member, yes and no only to the speaker', async () => {
+    const deps = makeDeps({ ...base, listSideChat: vi.fn().mockResolvedValue([open]) })
+    const { unmount } = render(<App deps={deps} path="/" />)
+    const list = await screen.findByRole('list', { name: 'Side chat' })
+    expect(list).toHaveTextContent('Ayla said: "maybe"')
+    expect(within(list).getByRole('button', { name: /^Yes/ })).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: /^No/ })).toBeInTheDocument()
+    unmount()
+    const other = makeDeps({
+      ...base,
+      listSideChat: vi.fn().mockResolvedValue([{ ...open, speakerUserId: 'u-someone-else' }]),
+    })
+    render(<App deps={other} path="/" />)
+    const seen = await screen.findByRole('list', { name: 'Side chat' })
+    expect(seen).toHaveTextContent('Ayla said: "maybe"')
+    expect(within(seen).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('E02-REQ-17 the speaker answers yes or no through the service', async () => {
+    const deps = makeDeps({ ...base, listSideChat: vi.fn().mockResolvedValue([open]) })
+    render(<App deps={deps} path="/" />)
+    await userEvent.click(await screen.findByRole('button', { name: /^No/ }))
+    await vi.waitFor(() => expect(deps.answerSideChat).toHaveBeenCalledWith('t1', 'q1', false))
+    await userEvent.click(await screen.findByRole('button', { name: /^Yes/ }))
+    await vi.waitFor(() => expect(deps.answerSideChat).toHaveBeenCalledWith('t1', 'q1', true))
+  })
+
+  it('E02-REQ-16 an answered question shows its answer without controls', async () => {
+    const deps = makeDeps({
+      ...base,
+      listSideChat: vi.fn().mockResolvedValue([{ ...open, answer: true }]),
+    })
+    render(<App deps={deps} path="/" />)
+    const list = await screen.findByRole('list', { name: 'Side chat' })
+    expect(list).toHaveTextContent('Answered: yes')
+    expect(within(list).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('E02-REQ-16 a live change shows a new question without a reload', async () => {
+    let fire!: () => void
+    const listSideChat = vi.fn().mockResolvedValueOnce([]).mockResolvedValue([open])
+    const deps = makeDeps({
+      ...base,
+      listSideChat,
+      subscribeTable: vi.fn().mockImplementation((_id: string, cb: () => void) => {
+        fire = cb
+        return () => {}
+      }),
+    })
+    render(<App deps={deps} path="/" />)
+    await screen.findByRole('list', { name: 'Side chat' })
+    fire()
+    expect(await screen.findByText(/Ayla said: "maybe"/)).toBeInTheDocument()
+  })
+
+  it('E02-REQ-17 a refused repeat answer says so and reloads', async () => {
+    const deps = makeDeps({
+      ...base,
+      listSideChat: vi.fn().mockResolvedValue([open]),
+      answerSideChat: vi.fn().mockRejectedValue(new ApiError(409, 'already_answered', 'x')),
+    })
+    render(<App deps={deps} path="/" />)
+    await userEvent.click(await screen.findByRole('button', { name: /^Yes/ }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('already answered')
   })
 })

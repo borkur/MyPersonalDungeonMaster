@@ -89,3 +89,20 @@ test('sendWhisper posts the text and recipient ids to the whispers path', async 
   expect(init.headers.Authorization).toBe('Bearer tok')
   expect(JSON.parse(init.body)).toEqual({ body: 'psst', recipient_ids: ['a', 'b'] })
 })
+
+test('answerSideChat posts the answer to the question path and surfaces 409 and 403 codes', async () => {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(json(200, { question_id: 'q', relevant: true, answered_at: 'x' }))
+    .mockResolvedValueOnce(json(409, { error: { code: 'already_answered', message: 'm' } }))
+    .mockResolvedValueOnce(json(403, { error: { code: 'not_speaker', message: 'm' } }))
+  vi.stubGlobal('fetch', fetchMock)
+  const { answerSideChat } = await import('./api')
+  await answerSideChat('t 1', 'q1', true, 'tok')
+  const [url, init] = fetchMock.mock.calls[0]
+  expect(url).toBe('http://dm.test/tables/t%201/side-chat/q1/answer')
+  expect(init.headers.Authorization).toBe('Bearer tok')
+  expect(JSON.parse(init.body)).toEqual({ relevant: true })
+  await expect(answerSideChat('t1', 'q1', false, 'tok')).rejects.toMatchObject({ status: 409, code: 'already_answered' })
+  await expect(answerSideChat('t1', 'q1', false, 'tok')).rejects.toMatchObject({ status: 403, code: 'not_speaker' })
+})

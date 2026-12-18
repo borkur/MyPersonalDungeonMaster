@@ -20,7 +20,7 @@ DM_SERVICE="${DM_SERVICE:-dm}"
 WEB_SERVICE="${WEB_SERVICE:-web}"
 
 missing=()
-for v in GCP_PROJECT SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY; do
+for v in GCP_PROJECT SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY ANTHROPIC_API_KEY EXTRACTOR_MODEL; do
   [[ -n "${!v:-}" ]] || missing+=("$v")
 done
 if ((${#missing[@]})); then
@@ -33,8 +33,9 @@ fi
 run() {
   local line
   line="$(printf ' %q' "$@")"
-  # Never print the service-role key.
-  echo "+${line//"$SUPABASE_SERVICE_ROLE_KEY"/***}"
+  # Never print the service-role key or the model API key.
+  line="${line//"$SUPABASE_SERVICE_ROLE_KEY"/***}"
+  echo "+${line//"$ANTHROPIC_API_KEY"/***}"
   if [[ -z "$DRY_RUN" ]]; then
     "$@"
   fi
@@ -78,9 +79,10 @@ fi
 initial_base_url="${existing_web_url:-https://placeholder.invalid}"
 
 echo "== 1. Deploy the DM service (PUBLIC_BASE_URL: $initial_base_url)"
+# CPU stays allocated after the response: the relevance judge runs in the background after the 201.
 run gcloud run deploy "$DM_SERVICE" "${common[@]}" --source "$root/services/dm" \
-  --allow-unauthenticated \
-  --set-env-vars "SUPABASE_URL=${SUPABASE_URL},SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY},SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY},PUBLIC_BASE_URL=${initial_base_url},CORS_ORIGINS=${cors_origins}"
+  --allow-unauthenticated --no-cpu-throttling \
+  --set-env-vars "SUPABASE_URL=${SUPABASE_URL},SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY},SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY},ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY},EXTRACTOR_MODEL=${EXTRACTOR_MODEL},PUBLIC_BASE_URL=${initial_base_url},CORS_ORIGINS=${cors_origins}"
 dm_url="$(service_url "$DM_SERVICE")"
 need_url DM "$dm_url"
 echo "DM URL: $dm_url"

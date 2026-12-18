@@ -112,3 +112,16 @@ export function sendWhisper(
     recipient_ids: recipientIds,
   })
 }
+
+export function answerSideChat(
+  tableId: string,
+  questionId: string,
+  relevant: boolean,
+  token: string,
+): Promise<void> {
+  return request<void>(
+    `/tables/${encodeURIComponent(tableId)}/side-chat/${encodeURIComponent(questionId)}/answer`,
+    token,
+    { relevant },
+  )
+}

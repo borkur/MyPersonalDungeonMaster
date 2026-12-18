@@ -1,8 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
-vi.mock('./api', () => ({ createTable: vi.fn(), joinTable: vi.fn(), getJoinTarget: vi.fn(), getJoinLink: vi.fn(), revokeJoinLink: vi.fn(), setTableClosed: vi.fn(), sendMessage: vi.fn(), sendWhisper: vi.fn(), startDmTurn: vi.fn() }))
+vi.mock('./api', () => ({ createTable: vi.fn(), joinTable: vi.fn(), getJoinTarget: vi.fn(), getJoinLink: vi.fn(), revokeJoinLink: vi.fn(), setTableClosed: vi.fn(), sendMessage: vi.fn(), sendWhisper: vi.fn(), startDmTurn: vi.fn(), answerSideChat: vi.fn() }))
 vi.mock('./session', () => ({ getAccessToken: vi.fn(), listMembers: vi.fn(), findMyTable: vi.fn(),
-  listMessages: vi.fn(), listWhispers: vi.fn(), getTable: vi.fn(), getUserId: vi.fn(), subscribeTable: vi.fn() }))
+  listMessages: vi.fn(), listWhispers: vi.fn(), listSideChat: vi.fn(), getTable: vi.fn(), getUserId: vi.fn(), subscribeTable: vi.fn() }))
 
 import * as api from './api'
 import * as session from './session'
@@ -64,4 +64,9 @@ test('sendMessage and startDmTurn pass the table id and the token', async () => 
 test('sendWhisper passes the table id, text, recipient ids and the token', async () => {
   await liveDeps.sendWhisper('t1', 'psst', ['m2'])
   expect(api.sendWhisper).toHaveBeenCalledWith('t1', 'psst', ['m2'], 'tok')
+})
+
+test('answerSideChat passes the table id, question id, answer and the token', async () => {
+  await liveDeps.answerSideChat('t1', 'q1', true)
+  expect(api.answerSideChat).toHaveBeenCalledWith('t1', 'q1', true, 'tok')
 })

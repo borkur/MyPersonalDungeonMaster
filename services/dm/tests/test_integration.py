@@ -37,9 +37,10 @@ def rest(key, path="game_table", **kw):
     )
 
 
-def make_client(url=URL):
+def make_client(url=URL, judge=None):
     app = create_app(
-        SupabaseTableStore(url, SERVICE), SupabaseTokenVerifier(URL, ANON), "http://web.test"
+        SupabaseTableStore(url, SERVICE), SupabaseTokenVerifier(URL, ANON), "http://web.test",
+        judge=judge,
     )
     return TestClient(app, raise_server_exceptions=False)
 
@@ -519,3 +520,100 @@ def test_whisper_leaves_the_dm_turn_alone_and_table_messages_still_read():
     for tok in (a, b, cc):
         assert "hello all" in [m["body"] for m in messages_seen(tok, table_id)]
     assert "psst" not in [m["body"] for m in messages_seen(cc, table_id)]
+
+
+# --- Relevance and the side chat (E02-REQ-12..20) ---
+
+import json
+
+from dm.llm import FakeLlm, LlmError
+from dm.relevance import RelevanceJudge
+
+
+def judged_client(reply):
+    llm = FakeLlm(reply)
+    return make_client(judge=RelevanceJudge(llm)), llm
+
+
+def verdict_json(v):
+    return json.dumps({"verdict": v})
+
+
+def marker(table_id, body):
+    rows = stored_messages(table_id)
+    return next(m["relevance"] for m in rows if m["body"] == body)
+
+
+def questions(table_id):
+    return rest(SERVICE, "side_chat_question", params={"game_table_id": f"eq.{table_id}"}).json()
+
+
+def test_judged_messages_are_kept_dropped_or_asked():
+    for reply, expected, asked in (
+        (verdict_json("relevant"), "kept", 0),
+        (verdict_json("not_relevant"), "dropped", 0),
+        (verdict_json("unsure"), "asked", 1),
+        (LlmError("APIConnectionError"), "asked", 1),
+        ("garbage", "asked", 1),
+    ):
+        c, llm = judged_client(reply)
+        table_id, a_tok, _ = table_with_two_members(c)
+        assert c.post(f"/tables/{table_id}/messages", json={"body": "hello"}, headers=bearer(a_tok)).status_code == 201
+        assert marker(table_id, "hello") == expected
+        assert len(questions(table_id)) == asked and len(llm.calls) == 1
+
+
+def test_whispers_and_old_rows_have_no_marker_and_no_call():
+    c, llm = judged_client(verdict_json("relevant"))
+    table_id, tokens, ids = three_members(c)
+    assert whisper(c, table_id, tokens[0], "psst", [ids[1]]).status_code == 201
+    assert llm.calls == []
+    assert {m["relevance"] for m in stored_messages(table_id)} == {None}
+
+
+def test_question_is_member_readable_only_and_answer_rules():
+    c, _ = judged_client(verdict_json("unsure"))
+    table_id, a_tok, b_tok = table_with_two_members(c)  # a is Host, b is Ayla
+    outsider, _ = anonymous_token()
+    c.post(f"/tables/{table_id}/messages", json={"body": "maybe"}, headers=bearer(b_tok))
+    (q,) = questions(table_id)
+    assert q["answer"] is None and "Ayla" in q["body"] and "maybe" in q["body"]
+    for tok in (a_tok, b_tok):
+        assert [r["id"] for r in read_as(tok, "side_chat_question")] == [q["id"]]
+    assert read_as(outsider, "side_chat_question") == []
+    url = f"/tables/{table_id}/side-chat/{q['id']}/answer"
+    r = c.post(url, json={"relevant": True}, headers=bearer(a_tok))  # not the speaker
+    assert r.status_code == 403 and r.json()["error"]["code"] == "not_speaker"
+    assert marker(table_id, "maybe") == "asked" and questions(table_id)[0]["answer"] is None
+    r = c.post(url, json={"relevant": False}, headers=bearer(outsider))
+    assert r.status_code == 403 and r.json()["error"]["code"] == "not_a_member"
+    r = c.post(url, json={"relevant": False}, headers=bearer(b_tok))
+    assert r.status_code == 200
+    assert marker(table_id, "maybe") == "dropped" and questions(table_id)[0]["answer"] is False
+    r = c.post(url, json={"relevant": True}, headers=bearer(b_tok))
+    assert r.status_code == 409 and r.json()["error"]["code"] == "already_answered"
+    assert marker(table_id, "maybe") == "dropped" and questions(table_id)[0]["answer"] is False
+
+
+def test_yes_keeps_the_message():
+    c, _ = judged_client(verdict_json("unsure"))
+    table_id, a_tok, _ = table_with_two_members(c)
+    c.post(f"/tables/{table_id}/messages", json={"body": "maybe"}, headers=bearer(a_tok))
+    (q,) = questions(table_id)
+    r = c.post(f"/tables/{table_id}/side-chat/{q['id']}/answer", json={"relevant": True}, headers=bearer(a_tok))
+    assert r.status_code == 200 and marker(table_id, "maybe") == "kept"
+
+
+def test_players_cannot_write_markers_or_questions():
+    c, _ = judged_client(verdict_json("unsure"))
+    table_id, a_tok, _ = table_with_two_members(c)
+    c.post(f"/tables/{table_id}/messages", json={"body": "maybe"}, headers=bearer(a_tok))
+    (q,) = questions(table_id)
+    h = {"apikey": ANON, "Authorization": f"Bearer {a_tok}"}
+    r = httpx.patch(f"{URL}/rest/v1/side_chat_question?id=eq.{q['id']}", headers=h, json={"answer": True})
+    assert r.status_code in (401, 403), r.text
+    r = httpx.patch(f"{URL}/rest/v1/message?game_table_id=eq.{table_id}", headers=h, json={"relevance": "kept"})
+    assert r.status_code in (401, 403), r.text
+    assert marker(table_id, "maybe") == "asked"
+    r = httpx.post(f"{URL}/rest/v1/rpc/answer_side_chat_question", headers=h, json={})
+    assert r.status_code in (401, 403, 404), r.text

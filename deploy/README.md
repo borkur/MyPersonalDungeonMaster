@@ -20,7 +20,7 @@ Hosts the DM service and the web app on Google Cloud Run, with a hosted Supabase
    gcloud auth login
    gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com --project <your-project-id>
    ```
-6. **Variables.** `cp deploy/.env.example deploy/.env` and fill in `GCP_PROJECT`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`. `GCP_REGION` defaults to `us-central1`. `deploy/.env` is git-ignored.
+6. **Variables.** `cp deploy/.env.example deploy/.env` and fill in `GCP_PROJECT`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY` and `EXTRACTOR_MODEL` (the DM service needs a key and a model id for the extractor tier; it refuses to start without them). `GCP_REGION` defaults to `us-central1`. `deploy/.env` is git-ignored.
 
 The DM service takes its Supabase keys as plain Cloud Run environment variables (no Secret Manager).
 
@@ -42,7 +42,7 @@ If a variable is missing the script stops before any command and names each one.
 
 ## The script does
 
-1. Deploys the DM service (`gcloud run deploy --source services/dm`, unauthenticated) with the Supabase variables and a placeholder `PUBLIC_BASE_URL` (the existing web origin on a re-run) and `CORS_ORIGINS` set to the web service's other Cloud Run address. This first source deploy also creates the `cloud-run-source-deploy` Artifact Registry repository that step 3 pushes the web image to.
+1. Deploys the DM service (`gcloud run deploy --source services/dm`, unauthenticated) with the Supabase and model variables and a placeholder `PUBLIC_BASE_URL` (the existing web origin on a re-run) and `CORS_ORIGINS` set to the web service's other Cloud Run address. It passes `--no-cpu-throttling`, so CPU stays allocated after the response while the relevance judge runs in the background (this bills the instance for its whole lifetime, not only request time). This first source deploy also creates the `cloud-run-source-deploy` Artifact Registry repository that step 3 pushes the web image to.
 2. Reads the DM service URL.
 3. Builds the web image with Cloud Build (`deploy/cloudbuild-web.yaml`), passing `VITE_DM_URL`, `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. The service-role key is never passed to the web build.
 4. Deploys the web service from that image (unauthenticated, since players have no Google accounts).

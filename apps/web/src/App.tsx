@@ -25,6 +25,7 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
     whispers: { id: string; body: string; sender: string; recipients: string[] }[]
     link: { join_link: string; closed: boolean } | null
     messages: { id: string; body: string; sender: string }[]
+    sideChat: { id: string; body: string; speakerUserId: string; answer: boolean | null }[]
   }
   const [data, setData] = useState<Data | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -44,11 +45,12 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
     async function load() {
       const mine = ++latest.current
       try {
-        const [info, members, messages, whispers, userId] = await Promise.all([
+        const [info, members, messages, whispers, sideChat, userId] = await Promise.all([
           deps.getTable(tableId),
           deps.listMembers(tableId),
           deps.listMessages(tableId),
           deps.listWhispers(tableId),
+          deps.listSideChat(tableId),
           deps.getUserId(),
         ])
         let link: { join_link: string; closed: boolean } | null = null
@@ -60,7 +62,7 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
           }
         }
         if (cancelled || mine !== latest.current) return
-        setData({ name: info.name, dmTurn: info.dm_turn_started, members, whispers, link, messages })
+        setData({ name: info.name, dmTurn: info.dm_turn_started, members, whispers, link, messages, sideChat })
         setMe(userId)
         setLoadError(null)
       } catch (e) {
@@ -112,6 +114,21 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
       setActionError(errorMessage(err))
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function answer(questionId: string, relevant: boolean) {
+    setActionError(null)
+    try {
+      await deps.answerSideChat(tableId, questionId, relevant)
+      await reload.current()
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError && err.code === 'already_answered'
+          ? 'This question is already answered.'
+          : errorMessage(err),
+      )
+      await reload.current()
     }
   }
 
@@ -177,6 +194,27 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
         {data.messages.map((m) => (
           <li key={m.id}>
             <strong>{m.sender || '(unnamed)'}</strong> {m.body}
+          </li>
+        ))}
+      </ul>
+      <ul aria-label="Side chat">
+        {data.sideChat.map((q) => (
+          <li key={q.id}>
+            {q.body}{' '}
+            {q.answer !== null ? (
+              <em>{q.answer ? 'Answered: yes, about the game.' : 'Answered: no, not about the game.'}</em>
+            ) : q.speakerUserId === me ? (
+              <>
+                <button type="button" onClick={() => void answer(q.id, true)}>
+                  Yes, about the game
+                </button>
+                <button type="button" onClick={() => void answer(q.id, false)}>
+                  No, not about the game
+                </button>
+              </>
+            ) : (
+              <em>Waiting for the speaker.</em>
+            )}
           </li>
         ))}
       </ul>

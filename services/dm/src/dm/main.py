@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, Request
+from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -15,12 +15,16 @@ from pydantic import BaseModel, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from dm.config import Settings
+from dm.llm import ClaudeAdapter
+from dm.relevance import RelevanceJudge, Verdict, question_text
 from dm.tables import (
+    AlreadyAnswered,
     AuthError,
     BadRecipient,
     InvalidLink,
     NotAMember,
     NotCreator,
+    NotSpeaker,
     StorageError,
     TableClosed,
     SupabaseTableStore,
@@ -99,6 +103,10 @@ class PostMessageRequest(BaseModel):
         return v  # stored exactly as sent
 
 
+class AnswerRequest(BaseModel):
+    relevant: bool
+
+
 class WhisperRequest(BaseModel):
     body: str
     recipient_ids: list[str]
@@ -145,9 +153,14 @@ def create_app(
     verifier: TokenVerifier | None = None,
     public_base_url: str | None = None,
     extra_origins: tuple[str, ...] = (),
+    judge: RelevanceJudge | None = None,
 ) -> FastAPI:
+    """`judge` None means shared messages are not judged and stay pending (nothing is kept)."""
     if store is None or verifier is None or public_base_url is None:
         settings = Settings.from_env()
+        judge = judge or RelevanceJudge(
+            ClaudeAdapter(settings.anthropic_api_key, {"extractor": settings.extractor_model})
+        )
         store = store or SupabaseTableStore(
             settings.supabase_url, settings.supabase_service_role_key
         )
@@ -276,6 +289,10 @@ def create_app(
             return error_response(403, "not_a_member", "You are not a member of this table.")
         except NotCreator:
             return error_response(403, "not_creator", "Only the table's creator can do this.")
+        except NotSpeaker:
+            return error_response(403, "not_speaker", "Only the member who sent the message can answer.")
+        except AlreadyAnswered:
+            return error_response(409, "already_answered", "This question is already answered.")
         except StorageError as exc:
             log.error("storage_failure", extra={"fields": {"error": str(exc)}})
             return error_response(503, "storage_unavailable", "Storage is unavailable. Try again later.")
@@ -283,10 +300,35 @@ def create_app(
     def _creator_action(table_id: str, request: Request, action):
         return _table_action(table_id, request, action, bad_id=NotCreator)
 
+    def _judge_message(msg) -> None:
+        """Runs after the 201. Judges once, then commits: kept, dropped, or asked (INV-6, INV-10)."""
+        try:
+            j = judge.judge(msg.body)
+            fields = {"table_id": str(msg.table_id), "latency_ms": j.latency_ms}
+            if j.usage:
+                fields.update(input_tokens=j.usage.input_tokens, output_tokens=j.usage.output_tokens)
+            if j.error:
+                fields["error"] = j.error
+            log.info("message_judged", extra={"fields": {**fields, "verdict": j.verdict.value}})
+            if j.verdict is Verdict.RELEVANT:
+                store.set_message_relevance(msg.message_id, "kept")
+            elif j.verdict is Verdict.NOT_RELEVANT:
+                store.set_message_relevance(msg.message_id, "dropped")
+            else:
+                name = store.member_display_name(msg.member_id)
+                store.post_side_chat_question(msg.message_id, question_text(name, msg.body))
+        except Exception as exc:
+            # The message stays pending, which keeps nothing as table talk.
+            log.error("judge_commit_failed", extra={"fields": {"error": type(exc).__name__}})
+
     @app.post("/tables/{table_id}/messages", status_code=201)
-    def post_message(table_id: str, body: PostMessageRequest, request: Request):
+    def post_message(
+        table_id: str, body: PostMessageRequest, request: Request, background: BackgroundTasks
+    ):
         def act(parsed_id: UUID, user_id: str):
             msg = store.post_message(parsed_id, user_id, body.body)
+            if judge is not None:
+                background.add_task(_judge_message, msg)
             log.info(
                 "message_posted",
                 extra={"fields": {"table_id": str(msg.table_id), "scope": msg.scope}},
@@ -321,6 +363,26 @@ def create_app(
                 status_code=201,
                 content={"message_id": str(msg.message_id), "scope": msg.scope},
             )
+
+        return _table_action(table_id, request, act)
+
+    @app.post("/tables/{table_id}/side-chat/{question_id}/answer")
+    def answer_question(table_id: str, question_id: str, body: AnswerRequest, request: Request):
+        def act(parsed_id: UUID, user_id: str):
+            try:
+                parsed_question = UUID(question_id)
+            except ValueError:
+                raise NotAMember() from None
+            done = store.answer_side_chat_question(parsed_id, parsed_question, user_id, body.relevant)
+            log.info(
+                "side_chat_answered",
+                extra={"fields": {"table_id": str(parsed_id), "relevant": done.relevant}},
+            )
+            return {
+                "question_id": str(done.question_id),
+                "relevant": done.relevant,
+                "answered_at": done.answered_at,
+            }
 
         return _table_action(table_id, request, act)
 

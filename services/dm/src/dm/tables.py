@@ -43,6 +43,22 @@ class StoredMessage:
     created_at: str
 
 
+class NotSpeaker(Exception):
+    """The user is not the member who sent the message the question is about."""
+
+
+class AlreadyAnswered(Exception):
+    """The side-chat question already has an answer."""
+
+
+@dataclass(frozen=True)
+class Answered:
+    question_id: UUID
+    message_id: UUID
+    relevant: bool
+    answered_at: str
+
+
 @dataclass(frozen=True)
 class Member:
     member_id: UUID
@@ -85,6 +101,16 @@ class TableStore(Protocol):
     def whisper(
         self, table_id: UUID, user_id: str, body: str, recipient_ids: list[UUID]
     ) -> StoredMessage: ...
+
+    def set_message_relevance(self, message_id: UUID, relevance: str) -> bool: ...
+
+    def post_side_chat_question(self, message_id: UUID, body: str) -> UUID | None: ...
+
+    def member_display_name(self, member_id: UUID) -> str: ...
+
+    def answer_side_chat_question(
+        self, table_id: UUID, question_id: UUID, user_id: str, relevant: bool
+    ) -> Answered: ...
 
 
 class TokenVerifier(Protocol):
@@ -242,6 +268,64 @@ class SupabaseTableStore:
         except Exception as exc:
             if getattr(exc, "code", None) == "DM403":
                 raise NotAMember() from None
+            raise StorageError(type(exc).__name__) from None
+
+    def set_message_relevance(self, message_id: UUID, relevance: str) -> bool:
+        try:
+            res = self._client.rpc(
+                "set_message_relevance",
+                {"p_message_id": str(message_id), "p_relevance": relevance},
+            ).execute()
+            return bool(res.data)
+        except Exception as exc:
+            raise StorageError(type(exc).__name__) from None
+
+    def post_side_chat_question(self, message_id: UUID, body: str) -> UUID | None:
+        try:
+            res = self._client.rpc(
+                "post_side_chat_question", {"p_message_id": str(message_id), "p_body": body}
+            ).execute()
+            return UUID(res.data) if res.data else None
+        except Exception as exc:
+            raise StorageError(type(exc).__name__) from None
+
+    def member_display_name(self, member_id: UUID) -> str:
+        try:
+            res = (
+                self._client.table("member")
+                .select("display_name")
+                .eq("id", str(member_id))
+                .execute()
+            )
+            return res.data[0]["display_name"] if res.data else ""
+        except Exception as exc:
+            raise StorageError(type(exc).__name__) from None
+
+    def answer_side_chat_question(
+        self, table_id: UUID, question_id: UUID, user_id: str, relevant: bool
+    ) -> Answered:
+        try:
+            res = self._client.rpc(
+                "answer_side_chat_question",
+                {
+                    "p_table_id": str(table_id),
+                    "p_question_id": str(question_id),
+                    "p_user_id": user_id,
+                    "p_relevant": relevant,
+                },
+            ).execute()
+            row = res.data[0] if isinstance(res.data, list) else res.data
+            return Answered(
+                UUID(row["question_id"]), UUID(row["message_id"]), row["answer"], row["answered_at"]
+            )
+        except Exception as exc:
+            code = getattr(exc, "code", None)
+            if code == "DM403":
+                raise NotAMember() from None
+            if code == "DM406":
+                raise NotSpeaker() from None
+            if code == "DM409":
+                raise AlreadyAnswered() from None
             raise StorageError(type(exc).__name__) from None
 
 
