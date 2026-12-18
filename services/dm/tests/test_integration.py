@@ -9,6 +9,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from judging import JudgedClient
+
 from dm.main import create_app
 from dm.tables import SupabaseTableStore, SupabaseTokenVerifier
 
@@ -42,7 +44,7 @@ def make_client(url=URL, judge=None):
         SupabaseTableStore(url, SERVICE), SupabaseTokenVerifier(URL, ANON), "http://web.test",
         judge=judge,
     )
-    return TestClient(app, raise_server_exceptions=False)
+    return JudgedClient(app, raise_server_exceptions=False)
 
 
 def test_create_stores_table_and_first_member():

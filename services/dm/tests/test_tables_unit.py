@@ -4,6 +4,8 @@ import pytest
 
 from fastapi.testclient import TestClient
 
+from judging import JudgedClient
+
 from dm.main import create_app, web_origin
 from dm.tables import (
     AlreadyAnswered,
@@ -188,7 +190,7 @@ class FakeStore:
 def client(store=None, judge=None):
     store = store or FakeStore()
     app = create_app(store, FakeVerifier(), "https://dm.example/", judge=judge)
-    return TestClient(app, raise_server_exceptions=False), store
+    return JudgedClient(app, raise_server_exceptions=False), store
 
 
 AUTH = {"Authorization": "Bearer good"}
@@ -922,3 +924,38 @@ def test_judge_sends_non_ascii_text_unescaped():
     llm = FakeLlm('{"verdict": "relevant"}')
     RelevanceJudge(llm).judge("Ég læðist að dyrunum")
     assert '"message": "Ég læðist að dyrunum"' in llm.calls[0][2]
+
+
+def test_a_burst_of_messages_cannot_occupy_more_than_the_judge_pool():
+    import threading
+    import time
+    from dm.llm import LlmReply, Usage
+    from dm.main import JUDGE_WORKERS
+
+    release = threading.Event()
+    lock = threading.Lock()
+    running = {"now": 0, "peak": 0}
+
+    class BlockingLlm:
+        def complete(self, tier, system, user):
+            with lock:
+                running["now"] += 1
+                running["peak"] = max(running["peak"], running["now"])
+            release.wait(5)
+            with lock:
+                running["now"] -= 1
+            return LlmReply(verdict("relevant"), Usage(1, 1))
+
+    store = FakeStore()
+    store.members[(TID, USER)] = uuid.uuid4()
+    app = create_app(store, FakeVerifier(), "https://dm.example/", judge=RelevanceJudge(BlockingLlm()))
+    c = TestClient(app, raise_server_exceptions=False)  # no draining: the judge calls stay blocked
+    for i in range(JUDGE_WORKERS * 2):
+        assert c.post(f"/tables/{TID}/messages", json={"body": f"m{i}"}, headers=AUTH).status_code == 201
+    time.sleep(0.3)
+    try:
+        assert c.get("/health").status_code == 200  # other requests are not queued behind the judge
+        assert running["peak"] == JUDGE_WORKERS
+    finally:
+        release.set()
+        app.state.drain_judging()

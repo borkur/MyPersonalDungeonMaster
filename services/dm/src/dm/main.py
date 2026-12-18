@@ -3,6 +3,7 @@
 import json
 import logging
 import sys
+from concurrent.futures import ThreadPoolExecutor, wait as wait_futures
 from urllib.parse import urlsplit
 from uuid import UUID
 from datetime import datetime, timezone
@@ -146,6 +147,9 @@ def web_origin(base_url: str) -> str:
     default = {"http": 80, "https": 443}.get(scheme)
     port = parts.port
     return f"{scheme}://{host}" + (f":{port}" if port and port != default else "")
+
+
+JUDGE_WORKERS = 4
 
 
 def create_app(
@@ -300,6 +304,22 @@ def create_app(
     def _creator_action(table_id: str, request: Request, action):
         return _table_action(table_id, request, action, bad_id=NotCreator)
 
+    # Judge calls can block for the provider timeout. They run in their own small pool so a burst of
+    # messages cannot occupy the threads that serve every other request.
+    judge_pool = ThreadPoolExecutor(max_workers=JUDGE_WORKERS, thread_name_prefix="judge")
+    judging: set = set()
+
+    def _submit_judging(msg) -> None:
+        fut = judge_pool.submit(_judge_message, msg)
+        judging.add(fut)
+        fut.add_done_callback(judging.discard)
+
+    def _drain_judging() -> None:
+        """For tests: wait until every queued judgment has finished."""
+        wait_futures(list(judging))
+
+    app.state.drain_judging = _drain_judging
+
     def _judge_message(msg) -> None:
         """Runs after the 201. Judges once, then commits: kept, dropped, or asked (INV-6, INV-10)."""
         try:
@@ -328,7 +348,7 @@ def create_app(
         def act(parsed_id: UUID, user_id: str):
             msg = store.post_message(parsed_id, user_id, body.body)
             if judge is not None:
-                background.add_task(_judge_message, msg)
+                background.add_task(_submit_judging, msg)
             log.info(
                 "message_posted",
                 extra={"fields": {"table_id": str(msg.table_id), "scope": msg.scope}},

@@ -1,0 +1,27 @@
+# Walkthrough: story 2.4, the DM asks the table whether talk was game-related
+
+Target: commits `291e155` (the story) and `4a19a5e` (examples plus two judge fixes), both pushed to `main`. Current block: 1 (Intent).
+
+- [ ] **1. Intent** (current)
+- [ ] **2. Broad strokes**
+- [ ] **3. Database: the marker, the side chat and three functions**
+- [ ] **4. The judge: port, adapter, prompt**
+- [ ] **5. DM service: background judging and the answer endpoint**
+- [ ] **6. Web: the side chat**
+- [ ] **7. Live checks, the two judge fixes and periphery**
+
+## 1. Intent
+
+The DM judges each shared message from story 1 and keeps game-relevant talk; when unsure it asks in the side chat, where only the speaker's answer settles it. A person supplies the model provider key.
+
+Source: the story file [the DM asks the table whether talk was game-related](../tickets/epic-table-channels/tickets/story-the-dm-asks-the-table-whether-talk-was-game-related.md) (description verbatim) and its [plan](../tickets/epic-table-channels/tickets/story-the-dm-asks-the-table-whether-talk-was-game-related-plan.md). Scope note from the plan: the marker is stored; what the DM does with kept talk, and hiding dropped talk, belong to later stories.
+
+## 2. Broad strokes
+
+After a shared message is stored and the 201 is returned, a background task asks a small model for one verdict. Code, not the model, commits the outcome as a marker on the message: kept, dropped, or asked (with a question in the side chat). Only the speaker's answer settles an asked message.
+
+- [`_judge_message`](../../../services/dm/src/dm/main.py): runs after the 201; judges once, then sets the marker or posts a question.
+- [`RelevanceJudge`](../../../services/dm/src/dm/relevance.py): one model call; anything but an exact verdict is unsure; never raises.
+- [`ClaudeAdapter`](../../../services/dm/src/dm/llm.py): the provider-agnostic port's Claude implementation, extractor tier, model id from configuration.
+- [the migration](../../../supabase/migrations/20261218000000_side_chat.sql): `message.relevance`, the `side_chat_question` table, three service-role functions.
+- [`TableView`](../../../apps/web/src/App.tsx): the side chat list, with yes and no buttons for the speaker only.
