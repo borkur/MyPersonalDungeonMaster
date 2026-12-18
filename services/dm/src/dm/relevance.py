@@ -50,7 +50,7 @@ class RelevanceJudge:
         and the model sees only this message's text."""
         started = time.monotonic()
         try:
-            reply = self._llm.complete("extractor", SYSTEM_PROMPT, json.dumps({"message": text}))
+            reply = self._llm.complete("extractor", SYSTEM_PROMPT, json.dumps({"message": text}, ensure_ascii=False))
         except Exception as exc:
             error = type(exc).__name__ + (f":{exc}" if isinstance(exc, LlmError) else "")
             return Judgment(Verdict.UNSURE, None, int((time.monotonic() - started) * 1000), error)

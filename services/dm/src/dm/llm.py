@@ -49,6 +49,7 @@ class ClaudeAdapter:
             res = self._client.messages.create(
                 model=model,
                 max_tokens=self._max_tokens,
+                thinking={"type": "disabled"},  # a short answer must not be spent on thinking
                 system=system,
                 messages=[{"role": "user", "content": user}],
             )

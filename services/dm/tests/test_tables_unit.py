@@ -911,4 +911,14 @@ def test_claude_adapter_makes_one_call_with_the_configured_model(monkeypatch):
     reply = ClaudeAdapter("k", {"extractor": "cfg-model"}).complete("extractor", "sys", "usr")
     assert seen["model"] == "cfg-model" and seen["client"]["max_retries"] == 0
     assert "tools" not in seen
+    assert seen["thinking"] == {"type": "disabled"}
     assert reply.usage.input_tokens == 7
+
+
+def test_judge_sends_non_ascii_text_unescaped():
+    from dm.llm import FakeLlm
+    from dm.relevance import RelevanceJudge
+
+    llm = FakeLlm('{"verdict": "relevant"}')
+    RelevanceJudge(llm).judge("Ég læðist að dyrunum")
+    assert '"message": "Ég læðist að dyrunum"' in llm.calls[0][2]
