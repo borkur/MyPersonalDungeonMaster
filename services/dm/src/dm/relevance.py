@@ -66,6 +66,12 @@ def _says_unsure(text: str) -> bool:
         return False
 
 
+QUOTE_LIMIT = 300
+
+
 def question_text(speaker: str, message: str) -> str:
-    """Built by code, never by the model."""
-    return f"{speaker or '(unnamed)'} said: \"{message}\" Was that about the game?"
+    """Built by code, never by the model. The message is quoted as a JSON string, so quotes and line
+    breaks inside it are escaped and cannot pass for the end of the quote or for a line of their own,
+    and it is cut at QUOTE_LIMIT characters."""
+    quoted = message if len(message) <= QUOTE_LIMIT else message[:QUOTE_LIMIT] + "…"
+    return f"{speaker or '(unnamed)'} said: {json.dumps(quoted, ensure_ascii=False)} Was that about the game?"
