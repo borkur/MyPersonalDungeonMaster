@@ -18,11 +18,11 @@ export async function getAccessToken(): Promise<string> {
   return data.session.access_token
 }
 
-/** True when a session is stored (or arrived in the URL from an email link). Never signs in. */
+/** True when a non-anonymous session is stored (or arrived in the URL from an email link). A leftover anonymous session counts as signed out. Never signs in. */
 export async function getSession(): Promise<boolean> {
   const { data, error } = await supabase().auth.getSession()
   if (error) throw new Error('Could not read the session. Try again.')
-  return data.session !== null
+  return data.session !== null && !data.session.user?.is_anonymous
 }
 
 /** Asks Supabase Auth to email a sign-in link that returns to `redirectTo`. */

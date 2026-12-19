@@ -3,14 +3,14 @@ title: 'Players sign in by email link and the app is closed to anyone else'
 type: feature
 ticket: 'story-players-sign-in-by-email-link-and-the-app-is-closed-to-anyon'
 created: '2026-12-19'
-status: in-progress
+status: built
 baseline_revision: 'a146a9fa8da1579c4e4f797feb58921f3a0f7497'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md, _bmad-output/initiative-my-personal-dungeon-master/tickets/epic-accounts/epic-accounts.md]
 ---
@@ -80,6 +80,17 @@ context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-perso
 ## Plan Change Log
 
 ## Review Triage Log
+
+Quick review, one pass.
+
+| Verdict | Route | Finding and evidence |
+|---|---|---|
+| medium | patch | A leftover anonymous browser session passed the gate and got stuck on 401s. Fixed: `getSession` treats `is_anonymous` as signed out, with a test. |
+| low | rejected | No test compares user ids across profiles (E16-REQ-04): needs a real mailbox; covered by the manual Verify. |
+| low | rejected | Any URL-hash error shows the "expired or used" text: unlikely in use, fix adds branches. |
+| low | rejected | E16-REQ-01 test does not assert `requestSignInLink` is unused on load: the form only calls it on submit. |
+| low | rejected | The per-endpoint anonymous integration test rewrites the user reply: no real anonymous token can be minted once the provider is off; unit tests cover the verifier. |
+| false | rejected | `tables.py` verify and `config.toml` raise no bug. |
 
 ## Design Notes
 

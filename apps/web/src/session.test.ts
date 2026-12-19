@@ -48,6 +48,14 @@ test('a session read error rejects', async () => {
   await expect(has()).rejects.toThrow('Could not read the session')
 })
 
+test('getSession treats a leftover anonymous session as signed out', async () => {
+  const { getSession: has } = await load()
+  getSession.mockResolvedValue({ data: { session: { access_token: 'x', user: { is_anonymous: true } } }, error: null })
+  expect(await has()).toBe(false)
+  getSession.mockResolvedValue({ data: { session: { access_token: 'x', user: { is_anonymous: false } } }, error: null })
+  expect(await has()).toBe(true)
+})
+
 test('getSession says whether a session is stored', async () => {
   const { getSession: has } = await load()
   getSession.mockResolvedValue({ data: { session: { access_token: 'x' } }, error: null })
