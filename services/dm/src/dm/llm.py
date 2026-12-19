@@ -32,9 +32,12 @@ class LlmPort(Protocol):
 
 
 class ClaudeAdapter:
-    """Claude through the Anthropic SDK. One call per `complete`: the SDK's own retries are off."""
+    """Claude through the Anthropic SDK. One call per `complete`: the SDK's own retries are off.
 
-    def __init__(self, api_key: str, models: dict[str, str], timeout: float = 20.0, max_tokens: int = 64):
+    No `thinking` setting is sent: the models disagree on how to turn it off (some reject `disabled`).
+    `max_tokens` leaves room for whatever thinking a model does before it writes the short answer."""
+
+    def __init__(self, api_key: str, models: dict[str, str], timeout: float = 20.0, max_tokens: int = 512):
         import anthropic
 
         self._client = anthropic.Anthropic(api_key=api_key, max_retries=0, timeout=timeout)
@@ -49,14 +52,17 @@ class ClaudeAdapter:
             res = self._client.messages.create(
                 model=model,
                 max_tokens=self._max_tokens,
-                thinking={"type": "disabled"},  # a short answer must not be spent on thinking
                 system=system,
                 messages=[{"role": "user", "content": user}],
             )
             text = "".join(b.text for b in res.content if getattr(b, "type", None) == "text")
-            return LlmReply(text, Usage(res.usage.input_tokens, res.usage.output_tokens))
+            usage = Usage(res.usage.input_tokens, res.usage.output_tokens)
+            stop = res.stop_reason
         except Exception as exc:
             raise LlmError(type(exc).__name__) from None
+        if not text:
+            raise LlmError(f"empty_reply:{stop}")  # says why: out of tokens, a refusal, no text block
+        return LlmReply(text, usage)
 
 
 class FakeLlm:

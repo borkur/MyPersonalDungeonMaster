@@ -112,3 +112,18 @@ context: ['_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-pers
 
 **Manual checks (if no CLI):**
 - Set the key on the DM service, run Supabase, the DM service and the web app. Type a clearly in-game message, a clearly off-topic one and an ambiguous one. The ambiguous one produces a side-chat question for the table; answering as another member is refused; answering as the speaker settles it.
+
+## Code Review
+
+### 2026-12-19 (walkthrough, thorough review of the judge: llm.py, relevance.py and their tests)
+
+4 lenses; 1 high, 1 medium, 4 low, all patched; 0 decision-needed; 0 new defers; 14 rejected.
+
+- [x] [Review][Patch] (high) The adapter sent `thinking: disabled`; Sonnet 5.5, Opus 5.5 and Fable 5.2 reject it with a 400, so on any of those models every call failed and every message became a side-chat question — and the `.env.example` comments listed those ids. Fixed: no `thinking` setting is sent and `max_tokens` is 512; checked live on all four ids [services/dm/src/dm/llm.py]
+- [x] [Review][Patch] (medium) Nothing tested that the running service builds its judge from `ANTHROPIC_API_KEY` and `EXTRACTOR_MODEL`; a swapped key or wrong tier name would pass every test. Added a test through `app_factory` [services/dm/tests/test_tables_unit.py]
+- [x] [Review][Patch] (low) An empty or cut-off reply (max_tokens, refusal, no text block) was labelled only `invalid_reply`. It now raises `empty_reply:<stop_reason>` [services/dm/src/dm/llm.py]
+- [x] [Review][Patch] (low) The live injection test passed when the provider failed. It now fails on a provider error [services/dm/tests/test_relevance_live.py]
+- [x] [Review][Patch] (low) The pool test waited a fixed 0.3 s and did not check that queued messages ran. It polls with a timeout and asserts all 8 were judged [services/dm/tests/test_tables_unit.py]
+- [x] [Review][Patch] (low) The `invalid_reply` label had no test. Added one, with a genuine "unsure" as the contrast [services/dm/tests/test_tables_unit.py]
+
+Rejected: deeply nested reply raising RecursionError (false: Python 3.14's json returns JSONDecodeError even at 5000 levels, and a reply is capped by max_tokens); question text unescaped and uncapped (already deferred from the 2026-12-18 walkthrough); a provider outage turning every message into a question (the story's REQ-19 and its risk note); the strict "unsure" for ambiguous live examples (stable over repeated runs, on-demand test); log test spacing and logger level (passes, low); `FakeLlm` empty-script `IndexError` (test helper); `FakeStore` not checking `asked` (the real SQL guards it); a malformed question id giving 422 (false: the route maps it to 403 and the test passes); an untested `member_display_name` failure, a stale judgment and a closed table (all end in the same catch-all in `_judge_message`, which is tested); the judge parsing twice (design nit); a blank `EXTRACTOR_MODEL` (false: values are stripped and required); and the intent-alignment lens's web and integration gap (the diff given to it held only the judge files).

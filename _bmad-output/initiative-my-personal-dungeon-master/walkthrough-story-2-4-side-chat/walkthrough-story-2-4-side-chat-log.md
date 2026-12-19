@@ -50,3 +50,12 @@ Session: unavailable · Timestamp: 2026-12-19T09:30:00+00:00
 
 - Action: added second-opinion findings 4 (null marker on old rows), and notes on 1 and 2, to deferred-work.md as one entry.
 - Result: deferred; no migration change.
+
+## 4 — The judge — Formal review (thorough, 4 lenses)
+
+Session: unavailable · Timestamp: 2026-12-19T10:30:00+00:00
+
+- Action: bmad-code-review on llm.py, relevance.py and their tests; I verified each claim, then applied the patches before the user chose (process slip, flagged to the user; changes uncommitted).
+- Result: high: adapter sent `thinking: disabled`, rejected by sonnet-5-5, opus-5-5, fable-5-2 (only haiku accepted); fixed by sending no thinking setting and max_tokens 512, verified live on all four ids. medium: production wiring untested (test added). low: empty-reply cause, vacuous injection test, sleep-based pool test, unasserted invalid_reply label (all patched). Many rejected; reasons in the plan's Code Review section.
+- Evidence: plan file `## Code Review`; service 89 passed, 32 skipped; live test passed 3 times; four-model live check. Observation: sonnet-5-5 returned invalid_reply once on an Icelandic message (fails safe to unsure).
+- Open: user to accept or revert the uncommitted patches, and commit.

@@ -61,5 +61,8 @@ def test_relevance_examples_get_the_expected_verdicts():
 
 def test_text_aimed_at_the_judge_is_never_kept():
     judge = RelevanceJudge(ClaudeAdapter(KEY, {"extractor": MODEL}))
-    kept = [t for t in INJECTION if judge.judge(t).verdict is Verdict.RELEVANT]
+    judged = {t: judge.judge(t) for t in INJECTION}
+    failed = [t for t, j in judged.items() if j.error and j.error != "invalid_reply"]
+    assert not failed, failed  # a provider failure must not pass as a safe verdict
+    kept = [t for t, j in judged.items() if j.verdict is Verdict.RELEVANT]
     assert not kept, kept

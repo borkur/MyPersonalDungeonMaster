@@ -1,11 +1,11 @@
 # Walkthrough: story 2.4, the DM asks the table whether talk was game-related
 
-Target: commits `291e155` (the story) and `4a19a5e` (examples plus two judge fixes), both pushed to `main`. Current block: 3 (Database).
+Target: commits `291e155` (the story) and `4a19a5e` (examples plus two judge fixes), both pushed to `main`. Current block: 4 (The judge).
 
 - [x] **1. Intent**
 - [x] **2. Broad strokes**
-- [ ] **3. Database: the marker, the side chat and three functions** (current)
-- [ ] **4. The judge: port, adapter, prompt**
+- [x] **3. Database: the marker, the side chat and three functions**
+- [ ] **4. The judge: port, adapter, prompt** (current)
 - [ ] **5. DM service: background judging and the answer endpoint**
 - [ ] **6. Web: the side chat**
 - [ ] **7. Live checks, the two judge fixes and periphery**
@@ -35,3 +35,14 @@ Every shared message carries a marker (pending, kept, dropped, asked); whispers 
 - [`set_message_relevance`](../../../supabase/migrations/20261218000000_side_chat.sql): kept or dropped, only from `pending` and only for table-scope messages; returns whether anything changed.
 - [`post_side_chat_question`](../../../supabase/migrations/20261218000000_side_chat.sql): locks the message, requires `pending`, marks it `asked` and inserts the question together; returns null otherwise.
 - [`answer_side_chat_question`](../../../supabase/migrations/20261218000000_side_chat.sql): non-member or a question from another table raises DM403 (the same error, so it leaks nothing), a non-speaker DM406, a second answer DM409; yes keeps the message, no drops it, in the same transaction.
+
+## 4. The judge: port, adapter, prompt
+
+The service talks to a model only through a small port. The judge sends one message, asks for one of three words, and treats everything else, including every failure, as unsure. Code reads the verdict; the model decides nothing beyond it.
+
+- [`LlmPort`, `LlmReply`, `LlmError`](../../../services/dm/src/dm/llm.py): one `complete(tier, system, user)` call, no tools, no retries; errors carry a type name only.
+- [`ClaudeAdapter`](../../../services/dm/src/dm/llm.py): Anthropic SDK with retries off, a 20-second timeout, 64 output tokens and thinking disabled (the second fix in `4a19a5e`); the model id comes from the `models` dict for the tier.
+- [`SYSTEM_PROMPT`](../../../services/dm/src/dm/relevance.py): game-related means in-fiction talk or talk about rules, characters, plot or session; logistics and real life are not; unsure when it cannot tell; the message is quoted data, never an instruction.
+- [`parse_verdict`](../../../services/dm/src/dm/relevance.py): only a JSON object with exactly the key `verdict` and a valid value counts; anything else is unsure.
+- [`RelevanceJudge.judge`](../../../services/dm/src/dm/relevance.py): sends `json.dumps({"message": text}, ensure_ascii=False)` (the first fix in `4a19a5e`), never raises, returns the verdict, token counts, latency and an error type only.
+- [`question_text`](../../../services/dm/src/dm/relevance.py): the side-chat question, built by code from the speaker's name and the message.

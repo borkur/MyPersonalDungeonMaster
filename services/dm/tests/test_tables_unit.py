@@ -901,6 +901,7 @@ def test_claude_adapter_makes_one_call_with_the_configured_model(monkeypatch):
             seen.update(kw)
             return SimpleNamespace(
                 content=[SimpleNamespace(type="text", text=verdict("relevant"))],
+                stop_reason="end_turn",
                 usage=SimpleNamespace(input_tokens=7, output_tokens=3),
             )
 
@@ -913,7 +914,7 @@ def test_claude_adapter_makes_one_call_with_the_configured_model(monkeypatch):
     reply = ClaudeAdapter("k", {"extractor": "cfg-model"}).complete("extractor", "sys", "usr")
     assert seen["model"] == "cfg-model" and seen["client"]["max_retries"] == 0
     assert "tools" not in seen
-    assert seen["thinking"] == {"type": "disabled"}
+    assert "thinking" not in seen and seen["max_tokens"] >= 256
     assert reply.usage.input_tokens == 7
 
 
@@ -952,10 +953,80 @@ def test_a_burst_of_messages_cannot_occupy_more_than_the_judge_pool():
     c = TestClient(app, raise_server_exceptions=False)  # no draining: the judge calls stay blocked
     for i in range(JUDGE_WORKERS * 2):
         assert c.post(f"/tables/{TID}/messages", json={"body": f"m{i}"}, headers=AUTH).status_code == 201
-    time.sleep(0.3)
     try:
+        deadline = time.monotonic() + 5
+        while running["peak"] < JUDGE_WORKERS and time.monotonic() < deadline:
+            time.sleep(0.01)
         assert c.get("/health").status_code == 200  # other requests are not queued behind the judge
         assert running["peak"] == JUDGE_WORKERS
     finally:
         release.set()
         app.state.drain_judging()
+    assert list(store.relevance.values()).count("kept") == JUDGE_WORKERS * 2  # the queued ones ran too
+
+
+def test_adapter_says_why_a_reply_is_empty(monkeypatch):
+    import anthropic
+    from types import SimpleNamespace
+    from dm.llm import ClaudeAdapter, LlmError
+
+    class FakeClient:
+        def __init__(self, **kw):
+            self.messages = self
+
+        def create(self, **kw):
+            return SimpleNamespace(
+                content=[SimpleNamespace(type="thinking")], stop_reason="max_tokens",
+                usage=SimpleNamespace(input_tokens=1, output_tokens=512),
+            )
+
+    monkeypatch.setattr(anthropic, "Anthropic", FakeClient)
+    with pytest.raises(LlmError, match="empty_reply:max_tokens"):
+        ClaudeAdapter("k", {"extractor": "m"}).complete("extractor", "s", "u")
+
+
+def test_judge_labels_invalid_replies_but_not_a_real_unsure():
+    from dm.llm import FakeLlm
+    from dm.relevance import RelevanceJudge, Verdict
+
+    bad = RelevanceJudge(FakeLlm("```json\n{\"verdict\": \"relevant\"}\n```")).judge("x")
+    assert bad.verdict is Verdict.UNSURE and bad.error == "invalid_reply"
+    real = RelevanceJudge(FakeLlm('{"verdict": "unsure"}')).judge("x")
+    assert real.verdict is Verdict.UNSURE and real.error is None
+
+
+def test_the_running_service_builds_its_judge_from_the_environment(monkeypatch):
+    import anthropic
+    from types import SimpleNamespace
+    import dm.main as main_mod
+
+    seen = {}
+
+    class FakeMessages:
+        def create(self, **kw):
+            seen.update(kw)
+            return SimpleNamespace(
+                content=[SimpleNamespace(type="text", text=verdict("relevant"))],
+                stop_reason="end_turn",
+                usage=SimpleNamespace(input_tokens=1, output_tokens=1),
+            )
+
+    class FakeClient:
+        def __init__(self, **kw):
+            seen["client"] = kw
+            self.messages = FakeMessages()
+
+    store = FakeStore()
+    store.members[(TID, USER)] = uuid.uuid4()
+    for k, v in {
+        "SUPABASE_URL": "http://s", "SUPABASE_SERVICE_ROLE_KEY": "svc", "SUPABASE_ANON_KEY": "anon",
+        "PUBLIC_BASE_URL": "https://web.example", "ANTHROPIC_API_KEY": "the-key", "EXTRACTOR_MODEL": "the-model",
+    }.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(anthropic, "Anthropic", FakeClient)
+    monkeypatch.setattr(main_mod, "SupabaseTableStore", lambda *a, **k: store)
+    monkeypatch.setattr(main_mod, "SupabaseTokenVerifier", lambda *a, **k: FakeVerifier())
+    c = JudgedClient(main_mod.app_factory(), raise_server_exceptions=False)
+    post_shared(c)
+    assert seen["model"] == "the-model" and seen["client"]["api_key"] == "the-key"
+    assert list(store.relevance.values()) == ["kept"]
