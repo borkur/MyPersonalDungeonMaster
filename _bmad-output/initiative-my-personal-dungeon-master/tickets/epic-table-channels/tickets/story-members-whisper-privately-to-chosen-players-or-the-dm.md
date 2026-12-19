@@ -8,7 +8,7 @@ okrs: [OKR-1]
 invariants: [INV-5]
 context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md]
 after: [1, 2]
-refined: false
+refined: true
 hitl: false
 risk: high
 ---

@@ -3,7 +3,7 @@ title: 'The DM asks the table whether talk was game-related'
 type: feature
 ticket: '4'
 created: '2026-12-17'
-status: built
+status: done
 baseline_revision: '08bdb63f8558c7cf92021e0aca23c53c189d4d45'
 route: full
 route_source: auto

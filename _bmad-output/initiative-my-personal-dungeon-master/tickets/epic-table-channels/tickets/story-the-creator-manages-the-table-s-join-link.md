@@ -7,7 +7,7 @@ covers: [E02-REQ-24, E02-REQ-25, E02-REQ-26, E02-REQ-27, E02-REQ-28, E02-REQ-29,
 okrs: [OKR-1]
 context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md]
 after: [1]
-refined: false
+refined: true
 hitl: false
 risk: medium
 ---

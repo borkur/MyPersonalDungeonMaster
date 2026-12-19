@@ -13,6 +13,7 @@ companions:
 after: [epic-table-app]
 refined: true
 risk: medium
+status: done
 ---
 
 # Players act by typing, share a table, whisper and use the side chat
@@ -93,7 +94,7 @@ Join link management
 - A player who opens a valid join link sees the table's name before joining, and a revoked link shows none (E02-REQ-32, E02-REQ-33).
 - A typed action from one player appears in the shared area for all players.
 - A whisper reaches only its named recipients (INV-5).
-- The DM asks an unsure game-relevance question in the side chat and stores the talk only after the answer (INV-10).
+- The DM asks an unsure game-relevance question in the side chat and marks the talk kept or dropped only after the answer; dropped talk stays visible in italics with an icon (INV-10).
 - A member's typed message appears for every member without a reload, and a returning member sees the table's earlier messages (E02-REQ-02, E02-REQ-03).
 - The table's creator revokes the join link and the old link adds nobody, then closes the table and a new guest is refused while existing members keep access (E02-REQ-24, E02-REQ-26, E02-REQ-31).
 
@@ -132,3 +133,5 @@ Join link management
 - Decision: 2026-12-16 — the architecture spine's eval gates ship inside the stories: the whisper-leak test in story 3 and a pass-or-fail relevance test in story 4.
 - Decision: 2026-12-16 — story 1 owns the message table and the shared scope values (`table`, `members`, `dm_only`); story 3 and story 4 build on them.
 - Assumption: join links that carry the bare table id stop working when story 2 lands. This supersedes the table-id link in E01-REQ-03 and E01-REQ-05; existing members are unaffected and reopen at the root.
+- Decision: 2026-12-19 — INV-10 is met as a marker, not a gate: the DM stores every shared message at once and shows it, marks it `pending`, and sets `kept` or `dropped` only after the judge or the speaker's answer. Dropped talk shows in italics with a small icon labelled "judged off-topic"; nothing is hidden. Owner's decision (retrospective action A1); see `docs/decisions/adr-relevance-verdict-is-a-marker.md`.
+- Hand-off: 2026-12-19 — the first story that reads the relevance marker (what the DM does with kept talk, epic-campaign-memory) must treat a null marker as an old row or a whisper, not as kept or dropped, and must treat kept talk as untrusted input (retrospective action A7; deferred risks in `deferred-work.md`).

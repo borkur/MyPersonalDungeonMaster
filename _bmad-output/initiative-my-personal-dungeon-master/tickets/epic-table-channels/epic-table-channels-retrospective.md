@@ -142,3 +142,13 @@ Two decisions passed the test (hard to reverse, surprising without context, a re
 
 - Should dropped talk be hidden, greyed out, or left visible? It changes what a table sees and what the sender is told. (A1)
 - Is the hosted side chat working end to end? Only the owner can look. (A5)
+
+## Addendum, 2026-12-19: after the retrospective
+
+The findings above record the state on the day the retrospective was written and are left as they were. Since then:
+
+- **A1 and F1 are resolved.** The owner chose to mark, not hide. Commit `8c1e475` shows a `dropped` message in italics with an icon labelled "judged off-topic", and the epic's `Done when` line was reworded to match. The decision record carries a dated update.
+- **F6 is closed.** The web app now subscribes to `UPDATE` on `message` ([session.ts](../../../../apps/web/src/session.ts)), so a re-marked message shows without a reload.
+- **A5 is done.** On the hosted app, an off-topic message turned italic with the icon live in the creator's browser. A first miss was a tab still running the old version, now in [deferred-work.md](../../deferred-work.md).
+- **A2, A3, A4, A6 and A7 stay open.** None blocks the epic. The owner closed the epic on this date with those open.
+

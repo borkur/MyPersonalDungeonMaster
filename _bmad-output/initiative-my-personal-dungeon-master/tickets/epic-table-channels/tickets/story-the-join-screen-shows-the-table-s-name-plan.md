@@ -3,7 +3,7 @@ title: "The join screen shows the table's name"
 type: feature
 ticket: '5'
 created: '2026-12-17'
-status: built
+status: done
 baseline_revision: '839b362697737dbdf7ad9f7630e34997025d470a'
 route: full
 route_source: auto

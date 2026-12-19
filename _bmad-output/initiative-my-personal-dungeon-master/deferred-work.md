@@ -9,10 +9,6 @@
 - Message text can steer its own verdict (it can only choose kept, dropped or asked). If kept talk later feeds the DM's context it becomes a prompt-injection path; treat kept talk as untrusted input in the story that uses it [services/dm/src/dm/relevance.py].
 - Rows stored before story 2.4's migration have a null `message.relevance`, and whispers keep null by design [supabase/migrations/20261218000000_side_chat.sql]. The first story that reads the marker (what the DM does with kept talk, hiding dropped talk) must treat null as "old row or whisper", not as kept or dropped. Also unguarded there: a null `p_relevant` reaches the table's check constraint as a raw error, and the question body has no length cap in the database; neither is reachable today, and fixing them needs a new migration.
 
-## Deferred from: plan-retro-a1-dropped-messages (2026-12-19)
-
-- The epic's wording still says the DM stores talk "only after the answer" (INV-10 and the fourth `Done when` item), while the build marks talk and shows it, with dropped talk in italics [_bmad-output/initiative-my-personal-dungeon-master/tickets/epic-table-channels/epic-table-channels.md]. Retrospective action A1 asks for this to be reconciled to "marked, not hidden" through `bmad-agent-po`; a spec edit is not this build's to make.
-
 ## Deferred from: hosted check of the dropped-message display (2026-12-19)
 
 - After a deploy, a browser tab that was already open keeps running the old web code until it is reloaded. The service worker updates in the background (`registerType: 'autoUpdate'` in [apps/web/vite.config.ts](../../apps/web/vite.config.ts)) but does not reload open pages. On the hosted check the table creator's open tab showed a dropped message as plain text until a reload, while a freshly opened tab showed it in italics. Add a "new version available, reload" prompt or reload on activation when open tables matter across deploys.

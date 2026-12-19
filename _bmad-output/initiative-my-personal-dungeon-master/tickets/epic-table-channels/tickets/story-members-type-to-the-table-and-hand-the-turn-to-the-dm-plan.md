@@ -3,7 +3,7 @@ title: 'Members type to the table and hand the turn to the DM'
 type: feature
 ticket: '1'
 created: '2026-12-16'
-status: built
+status: done
 baseline_revision: '63de6b3c05fee11864e135eb8bee8f58fead322b'
 route: full
 route_source: pinned

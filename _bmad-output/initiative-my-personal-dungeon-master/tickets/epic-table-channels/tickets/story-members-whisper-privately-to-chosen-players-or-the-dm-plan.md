@@ -3,7 +3,7 @@ title: 'Members whisper privately to chosen players or the DM'
 type: feature
 ticket: '3'
 created: '2026-12-17'
-status: built
+status: done
 baseline_revision: 'd53585a18f848f23265b1c2ad3d3e200bd60cff7'
 route: full
 route_source: auto

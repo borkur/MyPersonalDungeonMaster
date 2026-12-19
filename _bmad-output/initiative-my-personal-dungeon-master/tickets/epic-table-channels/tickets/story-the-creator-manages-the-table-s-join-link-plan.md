@@ -3,7 +3,7 @@ title: "The creator manages the table's join link"
 type: feature
 ticket: '2'
 created: '2026-12-16'
-status: built
+status: done
 baseline_revision: '4d0bc1392b497e169ed3d42867cbe1cce6bdd755'
 route: full
 route_source: auto
