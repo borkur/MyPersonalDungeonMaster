@@ -24,7 +24,7 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
     members: { id: string; name: string; userId: string }[]
     whispers: { id: string; body: string; sender: string; recipients: string[] }[]
     link: { join_link: string; closed: boolean } | null
-    messages: { id: string; body: string; sender: string }[]
+    messages: { id: string; body: string; sender: string; dropped: boolean }[]
     sideChat: { id: string; body: string; speakerUserId: string; answer: boolean | null }[]
   }
   const [data, setData] = useState<Data | null>(null)
@@ -193,7 +193,12 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
       <ul aria-label="Messages">
         {data.messages.map((m) => (
           <li key={m.id}>
-            <strong>{m.sender || '(unnamed)'}</strong> {m.body}
+            {m.dropped && (
+              <span role="img" aria-label="judged off-topic" title="judged off-topic">
+                ⊘{' '}
+              </span>
+            )}
+            <strong>{m.sender || '(unnamed)'}</strong> {m.dropped ? <em>{m.body}</em> : m.body}
           </li>
         ))}
       </ul>

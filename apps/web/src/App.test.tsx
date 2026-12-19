@@ -349,7 +349,13 @@ describe('whispers', () => {
 
 describe('table channels', () => {
   const mine = { findMyTable: vi.fn().mockResolvedValue({ id: 't1', name: "Dragon's Rest" }) }
-  const msg = (id: string, body: string, sender = 'Ayla') => ({ id, body, created_at: '2026-12-16', sender })
+  const msg = (id: string, body: string, sender = 'Ayla', dropped = false) => ({
+    id,
+    body,
+    created_at: '2026-12-16',
+    sender,
+    dropped,
+  })
 
   it('E02-REQ-03 shows stored messages oldest first with sender names', async () => {
     const deps = makeDeps({
@@ -361,6 +367,23 @@ describe('table channels', () => {
     const items = within(list).getAllByRole('listitem')
     expect(items[0]).toHaveTextContent('Ayla first')
     expect(items[1]).toHaveTextContent('(unnamed) second')
+  })
+
+  it('A1 shows a dropped message in italics with an icon, and every other message as before', async () => {
+    const deps = makeDeps({
+      ...mine,
+      listMessages: vi
+        .fn()
+        .mockResolvedValue([msg('1', 'I draw my sword'), msg('2', 'Anyone want pizza?', 'Bea', true)]),
+    })
+    render(<App deps={deps} path="/" />)
+    const list = await screen.findByRole('list', { name: 'Messages' })
+    const [normal, dropped] = within(list).getAllByRole('listitem')
+    expect(within(normal).queryByRole('img')).toBeNull()
+    expect(normal.querySelector('em')).toBeNull()
+    expect(within(dropped).getByRole('img', { name: 'judged off-topic' })).toBeInTheDocument()
+    expect(dropped.querySelector('em')).toHaveTextContent('Anyone want pizza?')
+    expect(dropped).toHaveTextContent('Bea Anyone want pizza?') // still shown in full, never hidden
   })
 
   it('E02-REQ-03 create and join both land in the table view', async () => {

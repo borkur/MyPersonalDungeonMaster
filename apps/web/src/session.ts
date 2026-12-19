@@ -84,6 +84,8 @@ export interface TableMessage {
   body: string
   created_at: string
   sender: string
+  /** True when the DM judged the message off-topic (marker `dropped`). Null or other markers: false. */
+  dropped: boolean
 }
 
 export const MESSAGE_LIMIT = 1000 // the service's PostgREST max_rows; the newest are kept past it
@@ -92,18 +94,25 @@ export const MESSAGE_LIMIT = 1000 // the service's PostgREST max_rows; the newes
 export async function listMessages(tableId: string): Promise<TableMessage[]> {
   const { data, error } = await supabase()
     .from('message')
-    .select('id, body, created_at, member:member!member_id(display_name)')
+    .select('id, body, created_at, relevance, member:member!member_id(display_name)')
     .eq('game_table_id', tableId)
     .eq('scope', 'table') // the policy also returns the caller's whispers; the shared area shows table messages only
     .order('created_at', { ascending: false })
     .limit(MESSAGE_LIMIT)
   if (error) throw new Error('Could not load the messages.')
-  type Row = { id: string; body: string; created_at: string; member: { display_name: string } | null }
+  type Row = {
+    id: string
+    body: string
+    created_at: string
+    relevance: string | null
+    member: { display_name: string } | null
+  }
   return ((data ?? []) as unknown as Row[]).reverse().map((r) => ({
     id: r.id,
     body: r.body,
     created_at: r.created_at,
     sender: r.member?.display_name ?? '',
+    dropped: r.relevance === 'dropped',
   }))
 }
 
@@ -197,7 +206,7 @@ export async function getTable(tableId: string): Promise<TableInfo> {
   return { name: row.name, dm_turn_started: row.dm_turn_started, created_by: row.created_by }
 }
 
-/** Live signal: calls onChange on a new message, a new or answered side-chat question, or a change to the table, and each time the
+/** Live signal: calls onChange on a new or re-marked message, a new or answered side-chat question, or a change to the table, and each time the
  * channel (re)connects, so anything missed while it was down is re-read. Returns an unsubscribe. */
 export function subscribeTable(tableId: string, onChange: () => void): () => void {
   const sb = supabase()
@@ -206,6 +215,12 @@ export function subscribeTable(tableId: string, onChange: () => void): () => voi
     .on(
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'message', filter: `game_table_id=eq.${tableId}` },
+      () => onChange(),
+    )
+    .on(
+      'postgres_changes',
+      // the judge sets a message's marker after it is stored
+      { event: 'UPDATE', schema: 'public', table: 'message', filter: `game_table_id=eq.${tableId}` },
       () => onChange(),
     )
     .on(

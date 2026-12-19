@@ -134,21 +134,24 @@ test('listMessages reads the newest table messages, oldest first, with sender na
   order.mockReturnValue({ limit })
   limit.mockResolvedValue({
     data: [
-      { id: '2', body: 'yo', created_at: 'c2', member: null },
-      { id: '1', body: 'hi', created_at: 'c1', member: { display_name: 'Ayla' } },
+      { id: '3', body: 'pizza?', created_at: 'c3', relevance: 'dropped', member: { display_name: 'Ayla' } },
+      { id: '2', body: 'yo', created_at: 'c2', relevance: null, member: null },
+      { id: '1', body: 'hi', created_at: 'c1', relevance: 'kept', member: { display_name: 'Ayla' } },
     ],
     error: null,
   })
   const { listMessages } = await load()
   const out = await listMessages('t1')
   expect(from).toHaveBeenCalledWith('message')
-  expect(select).toHaveBeenCalledWith('id, body, created_at, member:member!member_id(display_name)')
+  expect(select).toHaveBeenCalledWith('id, body, created_at, relevance, member:member!member_id(display_name)')
   expect(eq).toHaveBeenCalledWith('game_table_id', 't1')
   expect(eq2).toHaveBeenCalledWith('scope', 'table')
   expect(order).toHaveBeenCalledWith('created_at', { ascending: false })
   expect(limit).toHaveBeenCalledWith(1000)
-  expect(out.map((m) => m.id)).toEqual(['1', '2'])
-  expect(out.map((m) => m.sender)).toEqual(['Ayla', ''])
+  expect(out.map((m) => m.id)).toEqual(['1', '2', '3'])
+  expect(out.map((m) => m.sender)).toEqual(['Ayla', '', 'Ayla'])
+  // only the dropped marker counts; kept and null (rows from before the judge) read as normal
+  expect(out.map((m) => m.dropped)).toEqual([false, false, true])
 })
 
 test('listMessages throws on a read error', async () => {
@@ -233,6 +236,11 @@ test('subscribeTable registers its filters, signals changes and unsubscribes', a
   )
   expect(on).toHaveBeenCalledWith(
     'postgres_changes',
+    { event: 'UPDATE', schema: 'public', table: 'message', filter: 'game_table_id=eq.t1' },
+    expect.any(Function),
+  )
+  expect(on).toHaveBeenCalledWith(
+    'postgres_changes',
     { event: 'UPDATE', schema: 'public', table: 'game_table', filter: 'id=eq.t1' },
     expect.any(Function),
   )
@@ -243,13 +251,13 @@ test('subscribeTable registers its filters, signals changes and unsubscribes', a
   )
   expect(subscribe).toHaveBeenCalled()
   for (const call of on.mock.calls) call[2]({ new: {} })
-  expect(onChange).toHaveBeenCalledTimes(3)
+  expect(onChange).toHaveBeenCalledTimes(4)
   // each (re)connect re-reads; other statuses do not
   const status = subscribe.mock.calls[0][0]
   status('CHANNEL_ERROR')
-  expect(onChange).toHaveBeenCalledTimes(3)
-  status('SUBSCRIBED')
   expect(onChange).toHaveBeenCalledTimes(4)
+  status('SUBSCRIBED')
+  expect(onChange).toHaveBeenCalledTimes(5)
   off()
   expect(removeChannel).toHaveBeenCalledWith(fakeChannel)
 })

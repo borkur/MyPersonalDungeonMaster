@@ -187,4 +187,63 @@ describe.skipIf(!configured)('Realtime under row-level security', () => {
     expect(seen.get('b')).toEqual(['INSERT:open', 'UPDATE:answered'])
     expect(seen.get('outsider')).toEqual([])
   }, 60000)
+
+  it('signals members, not outsiders, when the judge marks a message dropped, and members can read the marker', async () => {
+    const service = createClient(URL!, SERVICE!, { auth: { persistSession: false, autoRefreshToken: false } })
+    const make = async () => {
+      const c = createClient(URL!, ANON!, { auth: { persistSession: false, autoRefreshToken: false } })
+      const { data, error } = await c.auth.signInAnonymously()
+      if (error || !data.user) throw new Error('sign-in failed')
+      return { c, id: data.user.id }
+    }
+    const [a, b, outsider] = [await make(), await make(), await make()]
+    const created = await service.rpc('create_game_table', { p_name: 'Marker', p_user_id: a.id })
+    expect(created.error).toBeNull()
+    const row = (created.data as { game_table_id: string; member_id: string }[])[0]
+    const tableId = row.game_table_id
+    const added = await service.from('member').insert({ game_table_id: tableId, user_id: b.id, display_name: 'B' })
+    expect(added.error).toBeNull()
+
+    const seen = new Map<string, string[]>()
+    const subscribe = (name: string, client: SupabaseClient<any, any, any>) =>
+      new Promise<void>((resolve, reject) => {
+        const events: string[] = []
+        seen.set(name, events)
+        const timer = setTimeout(() => reject(new Error(`${name} did not subscribe`)), 10000)
+        client
+          .channel(`rt-marker-${name}-${tableId}`)
+          .on(
+            'postgres_changes',
+            { event: 'UPDATE', schema: 'public', table: 'message', filter: `game_table_id=eq.${tableId}` },
+            (p) => events.push(`UPDATE:${(p.new as { relevance: string }).relevance}`),
+          )
+          .subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+              clearTimeout(timer)
+              resolve()
+            }
+          })
+      })
+    await Promise.all([subscribe('a', a.c), subscribe('b', b.c), subscribe('outsider', outsider.c)])
+    await sleep(3000)
+
+    const msg = await service
+      .from('message')
+      .insert({ game_table_id: tableId, member_id: row.member_id, scope: 'table', body: 'pizza?', relevance: 'pending' })
+      .select('id')
+      .single()
+    expect(msg.error).toBeNull()
+    const set = await service.rpc('set_message_relevance', { p_message_id: msg.data!.id, p_relevance: 'dropped' })
+    expect(set.error).toBeNull()
+    await waitFor(() => (seen.get('a')?.length ?? 0) >= 1 && (seen.get('b')?.length ?? 0) >= 1)
+    await sleep(1500)
+
+    expect(seen.get('a')).toEqual(['UPDATE:dropped'])
+    expect(seen.get('b')).toEqual(['UPDATE:dropped'])
+    expect(seen.get('outsider')).toEqual([])
+    const read = await b.c.from('message').select('relevance').eq('id', msg.data!.id).single()
+    expect(read.data).toEqual({ relevance: 'dropped' })
+    const hidden = await outsider.c.from('message').select('relevance').eq('id', msg.data!.id)
+    expect(hidden.data).toEqual([])
+  }, 60000)
 })
