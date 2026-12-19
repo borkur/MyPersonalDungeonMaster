@@ -4,7 +4,11 @@ A Dungeon Master for the rest of us!
 
 An LLM-driven Dungeon Master for real tabletop RPG groups, whether they sit around one table or meet on Zoom. It is not an MMO: the people play one campaign together, and the world only moves when the table plays.
 
-**Status:** brainstorming is finished and nothing is built yet. The stack, commands and tests are undecided.
+**Status:** a working v1 is being built. Players sign in by email link, a table has a shared channel, private whispers and a side chat, and the DM service judges which messages belong to the game. Scene play comes next.
+
+**Stack:** a Python DM service (FastAPI, `services/dm/`), an installable React web app (`apps/web/`), and Supabase for the database, auth and Realtime (`supabase/`). It deploys to Google Cloud Run.
+
+**Run it yourself:** see [`HOWTO.md`](HOWTO.md). To host it, see [`deploy/README.md`](deploy/README.md).
 
 ## The idea in short
 
