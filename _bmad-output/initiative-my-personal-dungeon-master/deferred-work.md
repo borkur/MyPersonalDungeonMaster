@@ -12,3 +12,7 @@
 ## Deferred from: plan-retro-a1-dropped-messages (2026-12-19)
 
 - The epic's wording still says the DM stores talk "only after the answer" (INV-10 and the fourth `Done when` item), while the build marks talk and shows it, with dropped talk in italics [_bmad-output/initiative-my-personal-dungeon-master/tickets/epic-table-channels/epic-table-channels.md]. Retrospective action A1 asks for this to be reconciled to "marked, not hidden" through `bmad-agent-po`; a spec edit is not this build's to make.
+
+## Deferred from: hosted check of the dropped-message display (2026-12-19)
+
+- After a deploy, a browser tab that was already open keeps running the old web code until it is reloaded. The service worker updates in the background (`registerType: 'autoUpdate'` in [apps/web/vite.config.ts](../../apps/web/vite.config.ts)) but does not reload open pages. On the hosted check the table creator's open tab showed a dropped message as plain text until a reload, while a freshly opened tab showed it in italics. Add a "new version available, reload" prompt or reload on activation when open tables matter across deploys.
