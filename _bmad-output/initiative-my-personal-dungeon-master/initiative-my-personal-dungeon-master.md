@@ -36,7 +36,7 @@ A group of 3-4 players runs a full D&D session with the AI Dungeon Master and as
 
 <!-- Preserve upstream `INIT-01..` (program), `CAP-N` / `E01..` (initiative), or `BR-N` / `R<n>` (non-PRD/legacy) IDs verbatim without renumbering. -->
 
-Core (the six confirmed Musts, plus CAP-15 added at slicing):
+Core (the six confirmed Musts, plus CAP-15 added at slicing and CAP-16 added at replan):
 
 | ID | Capability / Workstream | Owning Children | OKRs Moved |
 | --- | --- | --- | --- |
@@ -47,6 +47,7 @@ Core (the six confirmed Musts, plus CAP-15 added at slicing):
 | CAP-5 | Recap-first sessions: a "previously on" opening and a saved one-line cliffhanger | epic-recap-sessions | OKR-1 |
 | CAP-6 | Installable web app (PWA) with cloud storage | epic-table-app | OKR-1 |
 | CAP-15 | Scene play: the DM narrates scenes, voices every NPC and decides NPC actions in response to typed player actions | epic-scene-play | OKR-1 |
+| CAP-16 | Accounts: players sign in by email link, no anonymous access, and only allowlisted emails create a table | epic-accounts | OKR-1 |
 
 Secondary (built after the core):
 
@@ -75,6 +76,7 @@ Secondary (built after the core):
 - **INV-7 — Own trust only:** The DM shall show each player the trust levels of their own character only.
 - **INV-8 — NPCs obey rules:** An NPC shall act within the same game rules as a player character.
 - **INV-9 — Attribution:** The app shall display the SRD 5.2 CC-BY-4.0 attribution wherever it presents SRD content.
+- **INV-11 — Accounts only:** The DM service shall serve a table or a model call only to a caller with a signed-in, non-anonymous account.
 
 ## Done when
 
@@ -84,6 +86,7 @@ Secondary (built after the core):
 - That session opens with a recap and closes with a saved cliffhanger, and uses CAP-1 to CAP-6 and CAP-15.
 - A test session with a trickster player shows a false "you promised" claim and an instruction-injection attempt both rejected (INV-1, INV-2).
 - A whisper reaches only its named recipients, and a player sees only their own character's trust (INV-5, INV-7).
+- On the deployed URL a stranger can neither create a table nor spend model tokens (INV-11).
 
 ## Boundaries
 
@@ -116,6 +119,7 @@ Secondary (built after the core):
 - Decision: 2026-12-15 — sliced into 15 epics, one per capability, core wave (epics 1-7) then secondary (8-15). Memory follows scene play. OKR-1 has no instrumentation epic; the owner asks the group.
 - Decision: 2026-12-15 — talk to Winston about the architecture before refining epic 1.
 - Assumption: In text v1 the DM attention phrase is a DM's-turn notification; voice comes later.
+- Decision: 2026-12-19 — replan: the deployed app let anyone with the URL spend model tokens, so accounts (CAP-16, epic-accounts) moved from the backlog to before epic-scene-play. Players sign in by email link, no anonymous access, and only allowlisted emails create a table. Owner's decision.
 - Open question: Who pays, one host or each player? Owner: Borkur.
 - Open question: Who owns campaign data when a player leaves? Owner: Borkur.
 - Open question: How much latency can an exchange tolerate? Owner: Borkur.

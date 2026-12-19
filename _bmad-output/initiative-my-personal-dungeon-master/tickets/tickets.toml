@@ -1,4 +1,4 @@
-# The initiative's epics, in build order. Core wave: 1-7. Secondary wave: 8-15.
+# The initiative's epics, in build order. Core wave: 1-7 (epic 16, accounts, was added before epic 3 on 2026-12-19). Secondary wave: 8-15.
 
 [[epic]]
 id = 1
@@ -18,13 +18,22 @@ okrs = ["OKR-1"]
 after = [{ epic = 1, needs = "the joined, saved table" }]
 
 [[epic]]
+id = 16
+slug = "epic-accounts"
+title = "Only signed-in accounts reach the DM, and only listed hosts create tables"
+description = "Players sign in by email link, no anonymous access remains, and only allowlisted emails can create a table, so a stranger with the URL cannot spend model tokens."
+covers = ["CAP-16"]
+okrs = ["OKR-1"]
+after = [{ epic = 2, needs = "the join link and table screens whose callers it restricts" }]
+
+[[epic]]
 id = 3
 slug = "epic-scene-play"
 title = "The DM narrates a scene and voices its NPCs"
 description = "A group types actions and receives a narrated reply, with each NPC speaking in its own voice."
 covers = ["CAP-15"]
 okrs = ["OKR-1"]
-after = [{ epic = 2, needs = "typed actions and the shared area" }]
+after = [{ epic = 2, needs = "typed actions and the shared area" }, { epic = 16, needs = "sign-in and the creator allowlist before the first large model spend" }]
 
 [[epic]]
 id = 4

@@ -1,0 +1,32 @@
+# Epic 16 stories, in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Players sign in by email link and the app is closed to anyone else"
+description = "A visitor signs in with an email link, and a signed-out player who opens a join link signs in and lands on that join screen. Anonymous access is removed from the app, the DM service and the hosted project. A person configures the hosted sign-in and the email sender."
+verify = "On the deployed URL with no session see only the sign-in screen; request a link, open it and be signed in; open a join link signed out and land on its join screen after signing in; send a request with an anonymous token and see it refused."
+covers = ["E16-REQ-01", "E16-REQ-02", "E16-REQ-03", "E16-REQ-04", "E16-REQ-05", "E16-REQ-06", "E16-REQ-07", "E16-REQ-08", "E16-REQ-09"]
+okrs = ["OKR-1"]
+invariants = ["INV-11"]
+context = ["_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md", "_bmad-output/initiative-my-personal-dungeon-master/tickets/epic-accounts/epic-accounts.md"]
+after = []
+hitl = true
+risk = "high"
+refine = true
+plan_checkpoint = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Only allowlisted emails can create a table"
+description = "The DM service lets only emails on a configured allowlist create a table, and the web app tells anyone else that creating a table is by invitation. A person sets the allowlist on the hosted service."
+verify = "Sign in with a listed email and create a table; sign in with an unlisted email and see creation refused with the invitation notice; clear the allowlist and see everyone refused; the unlisted account still joins a table by a valid link."
+covers = ["E16-REQ-10", "E16-REQ-11", "E16-REQ-12", "E16-REQ-13", "E16-REQ-14"]
+okrs = ["OKR-1"]
+invariants = ["INV-11"]
+context = ["_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md", "_bmad-output/initiative-my-personal-dungeon-master/tickets/epic-accounts/epic-accounts.md"]
+after = [1]
+hitl = true
+risk = "medium"
+refine = true

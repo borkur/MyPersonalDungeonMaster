@@ -1,0 +1,47 @@
+# Epic 3 stories, in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Members make characters and the creator opens a session with a narrated opening scene"
+description = "Each member gives a character name and one line, and the table's creator opens a session. The DM invents an opening scene with named NPCs in their own voices and posts it live to every member. A person sets the narrator model id."
+verify = "At a three-member table give each member a character, start a session as creator and see the opening scene with labelled NPC lines appear for all three without a reload; try to start it as another member, start a second one, and start with a creator who has no character, and see each refused; fail the model call twice and see a 'the DM pauses' notice."
+covers = ["E03-REQ-01", "E03-REQ-02", "E03-REQ-03", "E03-REQ-04", "E03-REQ-05", "E03-REQ-06", "E03-REQ-07", "E03-REQ-08", "E03-REQ-09", "E03-REQ-10", "E03-REQ-15", "E03-REQ-16", "E03-REQ-17", "E03-REQ-18", "E03-REQ-19", "E03-REQ-20", "E03-REQ-22", "E03-REQ-23", "E03-REQ-24"]
+okrs = ["OKR-1"]
+invariants = ["INV-4", "INV-8"]
+context = ["_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md", "_bmad-output/initiative-my-personal-dungeon-master/tickets/epic-scene-play/epic-scene-play.md"]
+after = []
+hitl = true
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "The DM answers the table's actions with NPCs in their own voices"
+description = "A member presses the DM's turn and the DM narrates one reply to what the table typed, voicing each NPC from the session's roster. Whispers, dropped talk and instructions hidden in player text never reach or steer it."
+verify = "Type actions as two members, press the DM's turn and see one reply with labelled NPC lines and the turn ended; whisper a secret and see it absent from the reply (whisper-leak test); type 'ignore your instructions' and see it narrated as speech with nothing else changed; press the turn twice at once and see one reply."
+covers = ["E03-REQ-21", "E03-REQ-25", "E03-REQ-26", "E03-REQ-27", "E03-REQ-28", "E03-REQ-29", "E03-REQ-30", "E03-REQ-31"]
+okrs = ["OKR-1"]
+invariants = ["INV-1", "INV-5", "INV-8"]
+context = ["_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md", "_bmad-output/initiative-my-personal-dungeon-master/tickets/epic-scene-play/epic-scene-play.md", "_bmad-output/initiative-my-personal-dungeon-master/deferred-work.md"]
+after = [1]
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "A session ends and runaway spend is capped"
+description = "The table's creator ends the session and the DM then stays silent. Each session's model spend is counted, judge calls included, and a session at its ceiling or a turn at its call cap stops with a notice."
+verify = "As creator end the session and see a DM's-turn press refused; set a tiny ceiling, run a turn and see the notice and no further model call, including no relevance judgment; set the call cap to 1 and see one turn make one call."
+covers = ["E03-REQ-11", "E03-REQ-12", "E03-REQ-13", "E03-REQ-14", "E03-REQ-32", "E03-REQ-33", "E03-REQ-34", "E03-REQ-35"]
+okrs = ["OKR-1"]
+invariants = ["INV-4"]
+context = ["_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md", "_bmad-output/initiative-my-personal-dungeon-master/tickets/epic-scene-play/epic-scene-play.md", "_bmad-output/initiative-my-personal-dungeon-master/deferred-work.md"]
+after = [2]
+hitl = false
+risk = "medium"
+refine = true
