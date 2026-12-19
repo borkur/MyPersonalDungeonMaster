@@ -1054,3 +1054,67 @@ def test_question_text_cuts_a_long_message():
     assert q == f'Ayla said: "{"a" * QUOTE_LIMIT}…" Was that about the game?'
     assert len(q) < QUOTE_LIMIT + 60
     assert question_text("Ayla", "a" * QUOTE_LIMIT) == f'Ayla said: "{"a" * QUOTE_LIMIT}" Was that about the game?'
+
+
+# --- Anonymous accounts are refused (E16-REQ-09, INV-11) ---
+
+
+def stubbed_user_endpoint(monkeypatch, payload):
+    import httpx
+
+    monkeypatch.setattr(
+        httpx, "get",
+        lambda *a, **k: httpx.Response(200, json=payload, request=httpx.Request("GET", "http://x")),
+    )
+
+
+def test_real_verifier_refuses_an_anonymous_user(monkeypatch):
+    from dm.tables import SupabaseTokenVerifier
+
+    stubbed_user_endpoint(monkeypatch, {"id": USER, "is_anonymous": True})
+    with pytest.raises(AuthError):
+        SupabaseTokenVerifier("http://x", "k").verify("t")
+
+
+def test_real_verifier_accepts_a_normal_user(monkeypatch):
+    from dm.tables import SupabaseTokenVerifier
+
+    stubbed_user_endpoint(monkeypatch, {"id": USER, "is_anonymous": False, "email": "a@b.c"})
+    assert SupabaseTokenVerifier("http://x", "k").verify("t") == USER
+
+
+def test_real_verifier_refuses_a_reply_without_the_flag(monkeypatch):
+    from dm.tables import SupabaseTokenVerifier
+
+    stubbed_user_endpoint(monkeypatch, {"id": USER})
+    with pytest.raises(AuthError):
+        SupabaseTokenVerifier("http://x", "k").verify("t")
+
+
+@pytest.mark.parametrize(
+    "method,path,body",
+    [
+        ("post", "/tables", {"name": "T"}),
+        ("get", "/join/tok", None),
+        ("post", "/join/tok", {"display_name": "Al"}),
+        ("post", f"/tables/{TID}/messages", {"body": "hi"}),
+        ("post", f"/tables/{TID}/whispers", {"body": "hi", "recipient_ids": []}),
+        ("post", f"/tables/{TID}/side-chat/{uuid.uuid4()}/answer", {"relevant": True}),
+        ("post", f"/tables/{TID}/dm-turn", None),
+        ("post", f"/tables/{TID}/join-link", None),
+        ("post", f"/tables/{TID}/join-link/revoke", None),
+        ("post", f"/tables/{TID}/close", None),
+        ("post", f"/tables/{TID}/open", None),
+    ],
+)
+def test_every_endpoint_but_health_refuses_an_anonymous_token(method, path, body):
+    class Anonymous:
+        def verify(self, token):
+            raise AuthError()
+
+    store = FakeStore()
+    c = JudgedClient(create_app(store, Anonymous(), "https://dm.example/"), raise_server_exceptions=False)
+    r = getattr(c, method)(path, headers=AUTH, **({"json": body} if body is not None else {}))
+    assert r.status_code == 401
+    assert store.calls == []
+    assert c.get("/health").status_code == 200

@@ -10,29 +10,35 @@ function supabase() {
   return client
 }
 
-/** Reuse an existing session, else sign in anonymously. Returns the access token. */
-let pending: Promise<string> | null = null
-
-export function getAccessToken(): Promise<string> {
-  pending ??= fetchAccessToken().finally(() => {
-    pending = null
-  })
-  return pending
+/** The stored session's access token. Never signs in: no session throws. */
+export async function getAccessToken(): Promise<string> {
+  const { data, error } = await supabase().auth.getSession()
+  if (error) throw new Error('Could not read the session. Try again.')
+  if (!data.session) throw new Error('Sign in to continue.')
+  return data.session.access_token
 }
 
-async function fetchAccessToken(): Promise<string> {
-  const sb = supabase()
-  const { data, error: readError } = await sb.auth.getSession()
-  if (readError) throw new Error('Could not read the session. Try again.')
-  if (data.session) return data.session.access_token
-  const { data: signedIn, error } = await sb.auth.signInAnonymously()
-  if (error || !signedIn.session) throw new Error('Could not start a session. Try again.')
-  return signedIn.session.access_token
+/** True when a session is stored (or arrived in the URL from an email link). Never signs in. */
+export async function getSession(): Promise<boolean> {
+  const { data, error } = await supabase().auth.getSession()
+  if (error) throw new Error('Could not read the session. Try again.')
+  return data.session !== null
 }
 
-/** The signed-in user's id, from the session (signs in anonymously if there is none). */
+/** Asks Supabase Auth to email a sign-in link that returns to `redirectTo`. */
+export async function requestSignInLink(email: string, redirectTo: string): Promise<void> {
+  const { error } = await supabase().auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo } })
+  if (error) throw new Error('Could not send the sign-in link. Try again.')
+}
+
+/** Calls back with whether a session exists, on every sign-in and sign-out. Returns an unsubscribe. */
+export function onAuthChange(callback: (signedIn: boolean) => void): () => void {
+  const { data } = supabase().auth.onAuthStateChange((_event, sess) => callback(sess !== null))
+  return () => data.subscription.unsubscribe()
+}
+
+/** The signed-in user's id, from the session. */
 export async function getUserId(): Promise<string> {
-  await getAccessToken()
   const { data, error } = await supabase().auth.getSession()
   if (error || !data.session) throw new Error('Could not read the session. Try again.')
   return data.session.user.id

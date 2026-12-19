@@ -2,6 +2,8 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 const getSession = vi.fn()
 const signInAnonymously = vi.fn()
+const signInWithOtp = vi.fn()
+const onAuthStateChange = vi.fn()
 const eq = vi.fn()
 const order = vi.fn()
 const select = vi.fn(() => ({ eq }))
@@ -13,7 +15,7 @@ const channel = vi.fn(() => fakeChannel)
 const removeChannel = vi.fn()
 
 vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({ auth: { getSession, signInAnonymously }, from, channel, removeChannel }),
+  createClient: () => ({ auth: { getSession, signInAnonymously, signInWithOtp, onAuthStateChange }, from, channel, removeChannel }),
 }))
 
 async function load() {
@@ -25,42 +27,71 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-test('reuses an existing session without signing in', async () => {
+test('getAccessToken returns the stored session token', async () => {
   getSession.mockResolvedValue({ data: { session: { access_token: 'old' } }, error: null })
   const { getAccessToken } = await load()
   expect(await getAccessToken()).toBe('old')
+})
+
+test('E16-REQ-01 with no session getAccessToken throws and never signs in', async () => {
+  getSession.mockResolvedValue({ data: { session: null }, error: null })
+  const { getAccessToken } = await load()
+  await expect(getAccessToken()).rejects.toThrow('Sign in to continue')
+  expect(signInWithOtp).not.toHaveBeenCalled()
   expect(signInAnonymously).not.toHaveBeenCalled()
 })
 
-test('signs in anonymously once when there is no session', async () => {
-  getSession.mockResolvedValue({ data: { session: null }, error: null })
-  signInAnonymously.mockResolvedValue({ data: { session: { access_token: 'new' } }, error: null })
-  const { getAccessToken } = await load()
-  expect(await getAccessToken()).toBe('new')
-  expect(signInAnonymously).toHaveBeenCalledTimes(1)
-})
-
-test('two concurrent calls make a single sign-in', async () => {
-  getSession.mockResolvedValue({ data: { session: null }, error: null })
-  signInAnonymously.mockResolvedValue({ data: { session: { access_token: 'new' } }, error: null })
-  const { getAccessToken } = await load()
-  const [a, b] = await Promise.all([getAccessToken(), getAccessToken()])
-  expect([a, b]).toEqual(['new', 'new'])
-  expect(signInAnonymously).toHaveBeenCalledTimes(1)
-})
-
-test('a session read error does not create a new anonymous user', async () => {
+test('a session read error rejects', async () => {
   getSession.mockResolvedValue({ data: { session: null }, error: new Error('storage') })
-  const { getAccessToken } = await load()
+  const { getAccessToken, getSession: has } = await load()
   await expect(getAccessToken()).rejects.toThrow('Could not read the session')
-  expect(signInAnonymously).not.toHaveBeenCalled()
+  await expect(has()).rejects.toThrow('Could not read the session')
 })
 
-test('a failed sign-in rejects', async () => {
+test('getSession says whether a session is stored', async () => {
+  const { getSession: has } = await load()
+  getSession.mockResolvedValue({ data: { session: { access_token: 'x' } }, error: null })
+  expect(await has()).toBe(true)
   getSession.mockResolvedValue({ data: { session: null }, error: null })
-  signInAnonymously.mockResolvedValue({ data: { session: null }, error: new Error('x') })
-  const { getAccessToken } = await load()
-  await expect(getAccessToken()).rejects.toThrow('Could not start a session')
+  expect(await has()).toBe(false)
+})
+
+test('E16-REQ-02 requestSignInLink asks for an email link returning to the given URL', async () => {
+  signInWithOtp.mockResolvedValue({ data: {}, error: null })
+  const { requestSignInLink } = await load()
+  await requestSignInLink('a@b.co', 'http://localhost:5173/join/t1')
+  expect(signInWithOtp).toHaveBeenCalledWith({
+    email: 'a@b.co',
+    options: { emailRedirectTo: 'http://localhost:5173/join/t1' },
+  })
+})
+
+test('E16-REQ-02 a failed link request rejects', async () => {
+  signInWithOtp.mockResolvedValue({ data: {}, error: new Error('rate') })
+  const { requestSignInLink } = await load()
+  await expect(requestSignInLink('a@b.co', 'http://x')).rejects.toThrow('Could not send the sign-in link')
+})
+
+test('onAuthChange reports signed in or out and unsubscribes', async () => {
+  const unsubscribe = vi.fn()
+  onAuthStateChange.mockReturnValue({ data: { subscription: { unsubscribe } } })
+  const { onAuthChange } = await load()
+  const cb = vi.fn()
+  const off = onAuthChange(cb)
+  const handler = onAuthStateChange.mock.calls[0][0]
+  handler('SIGNED_IN', { access_token: 'x' })
+  handler('SIGNED_OUT', null)
+  expect(cb.mock.calls).toEqual([[true], [false]])
+  off()
+  expect(unsubscribe).toHaveBeenCalled()
+})
+
+test('getUserId reads the session user and rejects without one', async () => {
+  const { getUserId } = await load()
+  getSession.mockResolvedValue({ data: { session: { user: { id: 'u1' } } }, error: null })
+  expect(await getUserId()).toBe('u1')
+  getSession.mockResolvedValue({ data: { session: null }, error: null })
+  await expect(getUserId()).rejects.toThrow('Could not read the session')
 })
 
 test('listMembers selects id, name and user for the table and returns them in order', async () => {

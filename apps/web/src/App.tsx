@@ -392,7 +392,6 @@ function CreateScreen({ deps }: { deps: Deps }) {
 }
 
 function JoinScreen({ linkToken, deps }: { linkToken: string; deps: Deps }) {
-  const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [tableName, setTableName] = useState<string | null>(null)
   const [badLink, setBadLink] = useState(false)
@@ -401,14 +400,6 @@ function JoinScreen({ linkToken, deps }: { linkToken: string; deps: Deps }) {
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      try {
-        await deps.ensureSession()
-      } catch (e) {
-        if (!cancelled) setError(errorMessage(e))
-        return
-      }
-      if (cancelled) return
-      setReady(true)
       try {
         const name = await deps.getJoinTarget(linkToken)
         if (!cancelled) setTableName(name)
@@ -429,7 +420,7 @@ function JoinScreen({ linkToken, deps }: { linkToken: string; deps: Deps }) {
       <h1>Join a table</h1>
       {tableName && <h2>{tableName}</h2>}
       {error && <p role="alert">{error}</p>}
-      {ready && looked && !badLink && <JoinPanel linkToken={linkToken} deps={deps} />}
+      {looked && !badLink && <JoinPanel linkToken={linkToken} deps={deps} />}
     </main>
   )
 }
@@ -478,8 +469,112 @@ function RootScreen({ deps }: { deps: Deps }) {
   )
 }
 
-export function App({ deps, path }: { deps: Deps; path?: string }) {
+/** An email-link failure Supabase Auth puts in the URL hash (expired or used link), else null. */
+export function linkErrorFromHash(hash: string): string | null {
+  const params = new URLSearchParams(hash.replace(/^#/, ''))
+  if (!params.get('error') && !params.get('error_code')) return null
+  return 'This sign-in link has expired or was already used. Request a new one below.'
+}
+
+function SignInScreen({ deps, linkError }: { deps: Deps; linkError: string | null }) {
+  const [email, setEmail] = useState('')
+  const [sent, setSent] = useState(false)
+  const [error, setError] = useState<string | null>(linkError)
+  const [busy, setBusy] = useState(false)
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    const address = email.trim()
+    if (!address) {
+      setError('Enter your email address.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      await deps.requestSignInLink(address, window.location.origin + window.location.pathname)
+      setSent(true)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main>
+      <h1>Sign in</h1>
+      {error && <p role="alert">{error}</p>}
+      {sent && (
+        <p role="status">
+          Check your email: we sent a sign-in link to {email.trim()}. Open it on this device or another.
+        </p>
+      )}
+      <form onSubmit={submit}>
+        <label>
+          Email
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <button type="submit" disabled={busy}>
+          {sent ? 'Send a new link' : 'Email me a sign-in link'}
+        </button>
+      </form>
+    </main>
+  )
+}
+
+/** Shows the sign-in screen until a session exists; renders children only when signed in. */
+function SessionGate({ deps, hash, children }: { deps: Deps; hash: string; children: React.ReactNode }) {
+  const [state, setState] = useState<'loading' | 'out' | 'in' | 'error'>('loading')
+  const [message, setMessage] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const [linkError] = useState(() => linkErrorFromHash(hash))
+
+  useEffect(() => {
+    let cancelled = false
+    const unsubscribe = deps.onAuthChange((signedIn) => {
+      if (!cancelled) setState(signedIn ? 'in' : 'out')
+    })
+    setState('loading')
+    deps
+      .getSession()
+      .then((signedIn) => {
+        if (!cancelled) setState(signedIn ? 'in' : 'out')
+      })
+      .catch((e) => {
+        if (cancelled) return
+        setMessage(errorMessage(e))
+        setState('error')
+      })
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [deps, attempt])
+
+  if (state === 'in') return <>{children}</>
+  if (state === 'out') return <SignInScreen deps={deps} linkError={linkError} />
+  return (
+    <main>
+      {state === 'loading' && <p>Loading...</p>}
+      {state === 'error' && (
+        <>
+          <p role="alert">{message}</p>
+          <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+            Retry
+          </button>
+        </>
+      )}
+    </main>
+  )
+}
+
+export function App({ deps, path, hash }: { deps: Deps; path?: string; hash?: string }) {
   const current = path ?? window.location.pathname
   const match = current.match(/^\/join\/([^/]+)\/?$/)
-  return match ? <JoinScreen linkToken={decodeURIComponent(match[1])} deps={deps} /> : <RootScreen deps={deps} />
+  return (
+    <SessionGate deps={deps} hash={hash ?? window.location.hash}>
+      {match ? <JoinScreen linkToken={decodeURIComponent(match[1])} deps={deps} /> : <RootScreen deps={deps} />}
+    </SessionGate>
+  )
 }

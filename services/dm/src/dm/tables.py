@@ -353,9 +353,13 @@ class SupabaseTokenVerifier:
         if res.status_code != 200:
             raise StorageError("auth_unavailable")
         try:
-            sub = res.json().get("id")
+            body = res.json()
+            sub = body.get("id")
+            anonymous = body.get("is_anonymous")
         except (ValueError, AttributeError):
             raise StorageError("auth_bad_reply") from None
-        if not sub:
+        if not sub or anonymous is not False:
+            # INV-11: only a signed-in, non-anonymous account is served. A reply without
+            # the flag is refused too (fail closed).
             raise AuthError()
         return sub

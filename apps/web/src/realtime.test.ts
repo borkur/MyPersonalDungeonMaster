@@ -17,14 +17,23 @@ async function waitFor(cond: () => boolean, ms = 10000) {
   while (!cond() && Date.now() < end) await sleep(100)
 }
 
+/** A confirmed password user from the admin API, signed in (anonymous sign-in is off). */
+async function makeUser(service: SupabaseClient<any, any, any>) {
+  const email = `rt-${crypto.randomUUID()}@example.test`
+  const password = crypto.randomUUID()
+  const made = await service.auth.admin.createUser({ email, password, email_confirm: true })
+  if (made.error || !made.data.user) throw new Error('user creation failed')
+  const c = createClient(URL!, ANON!, { auth: { persistSession: false, autoRefreshToken: false } })
+  const { error } = await c.auth.signInWithPassword({ email, password })
+  if (error) throw new Error('sign-in failed')
+  return { c, id: made.data.user.id }
+}
+
 describe.skipIf(!configured)('Realtime under row-level security', () => {
   it('delivers table messages and turn changes to members, whispers to recipients only', async () => {
     const service = createClient(URL!, SERVICE!, { auth: { persistSession: false, autoRefreshToken: false } })
     const make = async () => {
-      const c = createClient(URL!, ANON!, { auth: { persistSession: false, autoRefreshToken: false } })
-      const { data, error } = await c.auth.signInAnonymously()
-      if (error || !data.user) throw new Error('sign-in failed')
-      return { c, id: data.user.id }
+      return makeUser(service)
     }
     const [a, b, c, outsider] = [await make(), await make(), await make(), await make()]
 
@@ -123,10 +132,7 @@ describe.skipIf(!configured)('Realtime under row-level security', () => {
     const opts = { auth: { persistSession: false, autoRefreshToken: false } }
     const service = createClient(URL!, SERVICE!, opts)
     const make = async () => {
-      const c = createClient(URL!, ANON!, opts)
-      const { data, error } = await c.auth.signInAnonymously()
-      if (error || !data.user) throw new Error('sign-in failed')
-      return { c, id: data.user.id }
+      return makeUser(service)
     }
     const [a, b, outsider] = [await make(), await make(), await make()]
     const created = await service.rpc('create_game_table', { p_name: 'Side chat', p_user_id: a.id })
@@ -191,10 +197,7 @@ describe.skipIf(!configured)('Realtime under row-level security', () => {
   it('signals members, not outsiders, when the judge marks a message dropped, and members can read the marker', async () => {
     const service = createClient(URL!, SERVICE!, { auth: { persistSession: false, autoRefreshToken: false } })
     const make = async () => {
-      const c = createClient(URL!, ANON!, { auth: { persistSession: false, autoRefreshToken: false } })
-      const { data, error } = await c.auth.signInAnonymously()
-      if (error || !data.user) throw new Error('sign-in failed')
-      return { c, id: data.user.id }
+      return makeUser(service)
     }
     const [a, b, outsider] = [await make(), await make(), await make()]
     const created = await service.rpc('create_game_table', { p_name: 'Marker', p_user_id: a.id })

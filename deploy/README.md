@@ -5,7 +5,9 @@ Hosts the DM service and the web app on Google Cloud Run, with a hosted Supabase
 ## You do (once)
 
 1. **Hosted Supabase project.** Create a free project at supabase.com. Pick a region near `us-central1`.
-2. **Anonymous sign-ins.** Dashboard, Authentication, Sign In / Providers, turn on "Allow anonymous sign-ins". Local `supabase/config.toml` already has this; the hosted project does not until you set it.
+2. **Sign-in by email link.** Dashboard, Authentication, Sign In / Providers: keep "Email" on and turn "Allow anonymous sign-ins" **off**. The app signs in only by email link, and the DM service refuses any anonymous user's token. Local `supabase/config.toml` already has anonymous sign-ins off.
+   - The Supabase built-in mail sender is heavily rate limited (a few emails an hour) and meant for trying things out. For real players, set a custom SMTP sender under Authentication, Emails, SMTP Settings (check the current Supabase docs for the limits and the steps).
+   - After the deploy script prints the web address, set Authentication, URL Configuration: **Site URL** = the web address (for example `https://web-xxxx-uc.a.run.app`), and under **Redirect URLs** add the web address and `<web address>/join/*`. Without these the email link lands on the wrong page or is refused.
 3. **Apply migrations.** From the repository root:
    ```
    supabase login
@@ -63,3 +65,11 @@ Cloud Run gives each service two addresses, for example `web-<hash>-uc.a.run.app
 ## Update
 
 Re-run `bash deploy/deploy.sh`. It redeploys both services and keeps `PUBLIC_BASE_URL` on the existing web origin. Run `supabase db push --remote` first when migrations changed, and check `supabase migration list --remote`.
+
+## Verify sign-in (manual, once after deploy)
+
+1. Open the web address in a private window: the sign-in screen shows, with no table data.
+2. Enter your email, open the emailed link: you land signed in and see the create-table screen. Reopen the app: still signed in.
+3. Open a join link in a second profile signed out: it asks to sign in; after the emailed link you land on that join screen.
+4. Reuse an old link: the sign-in screen shows an error with the form for a new link.
+5. Anonymous refusal: `curl -s -X POST "$SUPABASE_URL/auth/v1/signup" -H "apikey: $SUPABASE_ANON_KEY" -H 'Content-Type: application/json' -d '{}'` returns an error, not a token. A browser profile that was signed in anonymously before this change is shown the sign-in screen, and the DM service answers 401 to its old token.

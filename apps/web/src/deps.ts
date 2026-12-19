@@ -2,7 +2,12 @@ import * as api from './api'
 import * as session from './session'
 
 export interface Deps {
-  ensureSession(): Promise<void>
+  /** True when a session is stored. Never signs in. */
+  getSession(): Promise<boolean>
+  /** Emails a sign-in link that returns to `redirectTo`. */
+  requestSignInLink(email: string, redirectTo: string): Promise<void>
+  /** Calls back with whether a session exists; returns an unsubscribe. */
+  onAuthChange(callback: (signedIn: boolean) => void): () => void
   createTable(name: string): Promise<api.CreatedTable>
   /** Joins by the link's token; resolves to the table id. */
   joinTable(linkToken: string, displayName: string): Promise<string>
@@ -26,9 +31,9 @@ export interface Deps {
 }
 
 export const liveDeps: Deps = {
-  ensureSession: async () => {
-    await session.getAccessToken()
-  },
+  getSession: session.getSession,
+  requestSignInLink: session.requestSignInLink,
+  onAuthChange: session.onAuthChange,
   createTable: async (name) => api.createTable(name, await session.getAccessToken()),
   joinTable: async (linkToken, name) =>
     (await api.joinTable(linkToken, name, await session.getAccessToken())).table_id,

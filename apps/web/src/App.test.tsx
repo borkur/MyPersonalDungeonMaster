@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { App } from './App'
@@ -7,7 +7,9 @@ import type { Deps } from './deps'
 
 function makeDeps(over: Partial<Deps> = {}): Deps {
   return {
-    ensureSession: vi.fn().mockResolvedValue(undefined),
+    getSession: vi.fn().mockResolvedValue(true),
+    requestSignInLink: vi.fn().mockResolvedValue(undefined),
+    onAuthChange: vi.fn().mockReturnValue(() => {}),
     createTable: vi.fn().mockResolvedValue({
       table_id: 't1',
       name: "Dragon's Rest",
@@ -119,14 +121,13 @@ describe('join', () => {
     expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument()
   })
 
-  it('E01-REQ-03 signs in, prompts for a name, then lists members', async () => {
+  it('E01-REQ-03 prompts for a name, then lists members', async () => {
     const deps = makeDeps()
     render(<App deps={deps} path="/join/t1" />)
     await userEvent.type(await screen.findByLabelText('Display name'), 'Ayla')
     await userEvent.click(screen.getByRole('button', { name: 'Join' }))
     expect(await screen.findByText('Borkur')).toBeInTheDocument()
     expect(screen.getByText('Ayla')).toBeInTheDocument()
-    expect(deps.ensureSession).toHaveBeenCalled()
     expect(deps.joinTable).toHaveBeenCalledWith('t1', 'Ayla')
   })
 
@@ -167,19 +168,19 @@ describe('join', () => {
 })
 
 describe('gaps found in review', () => {
-  it('E01-REQ-03 shows no name form until the session is ready', async () => {
-    let resolve!: () => void
-    const deps = makeDeps({ ensureSession: vi.fn().mockReturnValue(new Promise<void>((r) => (resolve = r))) })
+  it('E01-REQ-03 shows no name form until the session is known', async () => {
+    let resolve!: (v: boolean) => void
+    const deps = makeDeps({ getSession: vi.fn().mockReturnValue(new Promise<boolean>((r) => (resolve = r))) })
     render(<App deps={deps} path="/join/t1" />)
     expect(screen.queryByLabelText('Display name')).not.toBeInTheDocument()
-    resolve()
+    resolve(true)
     expect(await screen.findByLabelText('Display name')).toBeInTheDocument()
   })
 
-  it('E01-REQ-03 shows the error and no name form when the session cannot start', async () => {
-    const deps = makeDeps({ ensureSession: vi.fn().mockRejectedValue(new Error('Could not start a session. Try again.')) })
+  it('E01-REQ-03 shows the error and no name form when the session cannot be read', async () => {
+    const deps = makeDeps({ getSession: vi.fn().mockRejectedValue(new Error('Could not read the session. Try again.')) })
     render(<App deps={deps} path="/join/t1" />)
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not start a session')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not read the session')
     expect(screen.queryByLabelText('Display name')).not.toBeInTheDocument()
   })
 
@@ -223,7 +224,6 @@ describe('root restore', () => {
     expect(screen.getByText('Borkur')).toBeInTheDocument()
     expect(screen.getByText('Ayla')).toBeInTheDocument()
     expect(deps.listMembers).toHaveBeenCalledWith('t1')
-    expect(deps.ensureSession).not.toHaveBeenCalled()
   })
 
   it('E01-REQ-07 shows the create screen when there is no table', async () => {
@@ -685,5 +685,88 @@ describe('side chat', () => {
     render(<App deps={deps} path="/" />)
     await userEvent.click(await screen.findByRole('button', { name: /^Yes/ }))
     expect(await screen.findByRole('alert')).toHaveTextContent('already answered')
+  })
+})
+
+describe('sign-in (E16)', () => {
+  const signedOut = () => makeDeps({ getSession: vi.fn().mockResolvedValue(false) })
+
+  it('E16-REQ-01 signed out shows only the sign-in screen and calls nothing else', async () => {
+    const deps = signedOut()
+    render(<App deps={deps} path="/" />)
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Table name')).not.toBeInTheDocument()
+    for (const fn of [deps.findMyTable, deps.createTable, deps.getJoinTarget, deps.joinTable, deps.listMembers]) {
+      expect(fn).not.toHaveBeenCalled()
+    }
+  })
+
+  it('E16-REQ-02 requests a link and shows the check-your-email notice', async () => {
+    const deps = signedOut()
+    render(<App deps={deps} path="/" />)
+    await userEvent.type(await screen.findByLabelText('Email'), 'ayla@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }))
+    expect(deps.requestSignInLink).toHaveBeenCalledWith('ayla@example.com', window.location.origin + window.location.pathname)
+    expect(await screen.findByRole('status')).toHaveTextContent('Check your email')
+  })
+
+  it('E16-REQ-02 a failed request shows an alert and keeps the form', async () => {
+    const deps = makeDeps({
+      getSession: vi.fn().mockResolvedValue(false),
+      requestSignInLink: vi.fn().mockRejectedValue(new Error('Could not send the sign-in link. Try again.')),
+    })
+    render(<App deps={deps} path="/" />)
+    await userEvent.type(await screen.findByLabelText('Email'), 'ayla@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not send the sign-in link')
+    expect(screen.getByLabelText('Email')).toHaveValue('ayla@example.com')
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('E16-REQ-02 an empty email makes no request', async () => {
+    const deps = signedOut()
+    render(<App deps={deps} path="/" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Email me a sign-in link' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(deps.requestSignInLink).not.toHaveBeenCalled()
+  })
+
+  it('E16-REQ-05 an error in the URL hash shows the error with the form for a new link', async () => {
+    render(<App deps={signedOut()} path="/" hash="#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('expired or was already used')
+    expect(screen.getByLabelText('Email')).toBeInTheDocument()
+  })
+
+  it('E16-REQ-06 a join link signed out asks to sign in, and the link returns to the join path', async () => {
+    const deps = signedOut()
+    window.history.pushState({}, '', '/join/t1')
+    render(<App deps={deps} />)
+    await userEvent.type(await screen.findByLabelText('Email'), 'ayla@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }))
+    expect(deps.requestSignInLink).toHaveBeenCalledWith('ayla@example.com', window.location.origin + '/join/t1')
+    expect(deps.getJoinTarget).not.toHaveBeenCalled()
+    window.history.pushState({}, '', '/')
+  })
+
+  it('E16-REQ-06 after sign-in the join screen shows', async () => {
+    let notify!: (signedIn: boolean) => void
+    const deps = makeDeps({
+      getSession: vi.fn().mockResolvedValue(false),
+      onAuthChange: vi.fn().mockImplementation((cb) => {
+        notify = cb
+        return () => {}
+      }),
+    })
+    render(<App deps={deps} path="/join/t1" />)
+    await screen.findByRole('heading', { name: 'Sign in' })
+    act(() => notify(true))
+    expect(await screen.findByLabelText('Display name')).toBeInTheDocument()
+    expect(deps.getJoinTarget).toHaveBeenCalledWith('t1')
+  })
+
+  it('E16-REQ-07 a stored session goes straight to the app', async () => {
+    render(<App deps={makeDeps()} path="/" />)
+    expect(await screen.findByLabelText('Table name')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Sign in' })).not.toBeInTheDocument()
   })
 })

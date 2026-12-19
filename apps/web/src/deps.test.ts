@@ -2,7 +2,8 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 vi.mock('./api', () => ({ createTable: vi.fn(), joinTable: vi.fn(), getJoinTarget: vi.fn(), getJoinLink: vi.fn(), revokeJoinLink: vi.fn(), setTableClosed: vi.fn(), sendMessage: vi.fn(), sendWhisper: vi.fn(), startDmTurn: vi.fn(), answerSideChat: vi.fn() }))
 vi.mock('./session', () => ({ getAccessToken: vi.fn(), listMembers: vi.fn(), findMyTable: vi.fn(),
-  listMessages: vi.fn(), listWhispers: vi.fn(), listSideChat: vi.fn(), getTable: vi.fn(), getUserId: vi.fn(), subscribeTable: vi.fn() }))
+  listMessages: vi.fn(), listWhispers: vi.fn(), listSideChat: vi.fn(), getTable: vi.fn(), getUserId: vi.fn(), subscribeTable: vi.fn(),
+  getSession: vi.fn(), requestSignInLink: vi.fn(), onAuthChange: vi.fn() }))
 
 import * as api from './api'
 import * as session from './session'
@@ -39,9 +40,10 @@ test('createTable passes the name and the token', async () => {
   expect(api.createTable).toHaveBeenCalledWith('Dragon', 'tok')
 })
 
-test('ensureSession fetches a token', async () => {
-  await liveDeps.ensureSession()
-  expect(session.getAccessToken).toHaveBeenCalledTimes(1)
+test('the sign-in members are the session module', () => {
+  expect(liveDeps.getSession).toBe(session.getSession)
+  expect(liveDeps.requestSignInLink).toBe(session.requestSignInLink)
+  expect(liveDeps.onAuthChange).toBe(session.onAuthChange)
 })
 
 test('listMembers reads through the session module', async () => {
