@@ -27,3 +27,26 @@ Session: unavailable · Timestamp: 2026-12-18T23:50:00+00:00
 - Action: fixed finding 1 (judge calls shared the web server's thread pool): judging now runs in its own 4-worker pool (`JUDGE_WORKERS` in main.py); the background task only queues it. Findings 2-5 deferred to deferred-work.md.
 - Result: unit test proves a burst of 8 blocked messages runs at most 4 judge calls and /health still answers. Tests wait for judging via `app.state.drain_judging` and tests/judging.py. Service 116 passed, 2 skipped (integration run twice from a fresh reset).
 - Open: the fix is uncommitted until the user says so.
+
+## 2 — Broad strokes — Test
+
+Session: unavailable · Timestamp: 2026-12-19T09:00:00+00:00
+
+- Action: ran tests/test_relevance_live.py three times against the real API with the pool change in place; ran the unit suite.
+- Result: live 2 passed x3 (16 examples across the three verdicts, plus the injection check); unit 86 passed, 32 skipped (integration skips without Supabase).
+- Unverified: the manual drive was not repeated after the pool change; the hosted deploy has the pre-pool code.
+
+## 3 — Database — Second opinion
+
+Session: unavailable · Timestamp: 2026-12-19T09:20:00+00:00
+
+- Action: fresh read-only subagent reviewed 20261218000000_side_chat.sql against the earlier migrations.
+- Result: no blocking findings. Sound: RLS reads, no browser writes, whispers carry null relevance, Realtime filtering, service-role-only grants with no overloads, post_message body unchanged apart from the marker, locking and unique(message_id) races, no leave-table path. Open, all low: (1) p_relevant null raises raw 23514, not a DM code; (2) side_chat_question.body has no length cap or null guard in the function (caller builds it, at most about 2100 chars); (3) pending and asked never expire (already deferred); (4) rows from before the migration have null relevance, so a later story that reads the marker must treat null as old/kept.
+- Open: user decides; a fix needs a new migration because the current one is applied on the hosted database.
+
+## 3 — Database — Decision
+
+Session: unavailable · Timestamp: 2026-12-19T09:30:00+00:00
+
+- Action: added second-opinion findings 4 (null marker on old rows), and notes on 1 and 2, to deferred-work.md as one entry.
+- Result: deferred; no migration change.
