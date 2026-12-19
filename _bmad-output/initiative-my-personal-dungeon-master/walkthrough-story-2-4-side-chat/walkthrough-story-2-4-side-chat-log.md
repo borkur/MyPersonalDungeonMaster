@@ -59,3 +59,18 @@ Session: unavailable · Timestamp: 2026-12-19T10:30:00+00:00
 - Result: high: adapter sent `thinking: disabled`, rejected by sonnet-5-5, opus-5-5, fable-5-2 (only haiku accepted); fixed by sending no thinking setting and max_tokens 512, verified live on all four ids. medium: production wiring untested (test added). low: empty-reply cause, vacuous injection test, sleep-based pool test, unasserted invalid_reply label (all patched). Many rejected; reasons in the plan's Code Review section.
 - Evidence: plan file `## Code Review`; service 89 passed, 32 skipped; live test passed 3 times; four-model live check. Observation: sonnet-5-5 returned invalid_reply once on an Icelandic message (fails safe to unsure).
 - Open: user to accept or revert the uncommitted patches, and commit.
+
+## 5 — DM service — Test
+
+Session: unavailable · Timestamp: 2026-12-19T11:15:00+00:00
+
+- Action: full service suite against a fresh local Supabase reset, after 47ce3b4 (pool, adapter without thinking).
+- Result: 119 passed, 2 skipped (the live model tests, no key in this run's env); the 51 message, whisper, side-chat and answer tests passed on their own too. Supabase stopped, rest-version v17.1.
+
+## 7 — Wrap-up
+
+Session: unavailable · Timestamp: 2026-12-19T12:00:00+00:00
+
+- Action: all 7 blocks gone through; user asked to wrap up.
+- Result: accepted. Changes made during the review are in 4a19a5e, e8f781c, ff66ba7 and 47ce3b4 (pushed up to 47ce3b4); the walkthrough files are uncommitted.
+- Open: nothing new. Deferred items are in deferred-work.md. Redeploy done by the user after 47ce3b4.
