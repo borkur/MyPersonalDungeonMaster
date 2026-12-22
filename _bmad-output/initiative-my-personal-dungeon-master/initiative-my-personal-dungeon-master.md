@@ -36,7 +36,7 @@ A group of 3-4 players runs a full D&D session with the AI Dungeon Master and as
 
 <!-- Preserve upstream `INIT-01..` (program), `CAP-N` / `E01..` (initiative), or `BR-N` / `R<n>` (non-PRD/legacy) IDs verbatim without renumbering. -->
 
-Core (the six confirmed Musts, plus CAP-15 added at slicing and CAP-16 added at replan):
+Core (the six confirmed Musts, plus CAP-15 added at slicing, CAP-16 added at replan and CAP-17 added 2026-12-22):
 
 | ID | Capability / Workstream | Owning Children | OKRs Moved |
 | --- | --- | --- | --- |
@@ -48,6 +48,7 @@ Core (the six confirmed Musts, plus CAP-15 added at slicing and CAP-16 added at 
 | CAP-6 | Installable web app (PWA) with cloud storage | epic-table-app | OKR-1 |
 | CAP-15 | Scene play: the DM narrates scenes, voices every NPC and decides NPC actions in response to typed player actions | epic-scene-play | OKR-1 |
 | CAP-16 | Accounts: players sign in by email link, no anonymous access, and only allowlisted emails create a table | epic-accounts | OKR-1 |
+| CAP-17 | Admin DM view: the site owner sees a table as the DM sees it, with a log of the DM's decisions | epic-admin-dm-view | OKR-1 |
 
 Secondary (built after the core):
 
@@ -77,6 +78,7 @@ Secondary (built after the core):
 - **INV-8 — NPCs obey rules:** An NPC shall act within the same game rules as a player character.
 - **INV-9 — Attribution:** The app shall display the SRD 5.2 CC-BY-4.0 attribution wherever it presents SRD content.
 - **INV-11 — Accounts only:** The DM service shall serve a table or a model call only to a caller with a signed-in, non-anonymous account.
+- **INV-12 — Admin only:** The DM service shall serve the DM view only to a caller whose confirmed email is on the admin list.
 
 ## Done when
 
@@ -120,6 +122,7 @@ Secondary (built after the core):
 - Decision: 2026-12-15 — talk to Winston about the architecture before refining epic 1.
 - Assumption: In text v1 the DM attention phrase is a DM's-turn notification; voice comes later.
 - Decision: 2026-12-19 — replan: the deployed app let anyone with the URL spend model tokens, so accounts (CAP-16, epic-accounts) moved from the backlog to before epic-scene-play. Players sign in by email link, no anonymous access, and only allowlisted emails create a table. Owner's decision.
+- Decision: 2026-12-22 — added CAP-17 (epic-admin-dm-view): the site owner views a table as the DM sees it, with a log of the DM's decisions. It follows epic-scene-play and epic-accounts. Owner's decision.
 - Open question: Who pays, one host or each player? Owner: Borkur.
 - Open question: Who owns campaign data when a player leaves? Owner: Borkur.
 - Open question: How much latency can an exchange tolerate? Owner: Borkur.

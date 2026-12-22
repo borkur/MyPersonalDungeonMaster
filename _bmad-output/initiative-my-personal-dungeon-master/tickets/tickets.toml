@@ -1,4 +1,4 @@
-# The initiative's epics, in build order. Core wave: 1-7 (epic 16, accounts, was added before epic 3 on 2026-12-19). Secondary wave: 8-15.
+# The initiative's epics, in build order. Core wave: 1-7 (epic 16, accounts, was added before epic 3 on 2026-12-19; epic 17, the admin DM view, follows epic 3 as of 2026-12-22). Secondary wave: 8-15.
 
 [[epic]]
 id = 1
@@ -34,6 +34,15 @@ description = "A group types actions and receives a narrated reply, with each NP
 covers = ["CAP-15"]
 okrs = ["OKR-1"]
 after = [{ epic = 2, needs = "typed actions and the shared area" }, { epic = 16, needs = "sign-in and the creator allowlist before the first large model spend" }]
+
+[[epic]]
+id = 17
+slug = "epic-admin-dm-view"
+title = "The site owner sees a table as the DM sees it, with the DM's decisions"
+description = "The site owner opens any table and sees the context the DM worked from and a log of its decisions, read-only."
+covers = ["CAP-17"]
+okrs = ["OKR-1"]
+after = [{ epic = 3, needs = "DM narration and decisions to show" }, { epic = 16, needs = "sign-in and the confirmed-email check" }]
 
 [[epic]]
 id = 4
