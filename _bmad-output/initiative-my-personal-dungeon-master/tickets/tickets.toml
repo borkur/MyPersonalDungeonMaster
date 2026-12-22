@@ -151,3 +151,12 @@ description = "A campaign picks a DM voice and the narration follows it."
 covers = ["CAP-14"]
 okrs = ["OKR-1"]
 after = [{ epic = 3, needs = "DM narration to style" }]
+
+[[epic]]
+id = 18
+slug = "epic-faster-relevance-judge"
+title = "The relevance judge is faster and cheaper, and asks only when it is truly unsure"
+description = "The owner measures the relevance judge on real table talk and tries a faster, cheaper decision model, keeping whichever sorts better."
+covers = ["CAP-18"]
+okrs = ["OKR-1"]
+after = [{ epic = 2, needs = "the relevance judge and side chat it improves" }]

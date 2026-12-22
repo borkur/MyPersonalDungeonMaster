@@ -36,7 +36,7 @@ A group of 3-4 players runs a full D&D session with the AI Dungeon Master and as
 
 <!-- Preserve upstream `INIT-01..` (program), `CAP-N` / `E01..` (initiative), or `BR-N` / `R<n>` (non-PRD/legacy) IDs verbatim without renumbering. -->
 
-Core (the six confirmed Musts, plus CAP-15 added at slicing, CAP-16 added at replan and CAP-17 added 2026-12-22):
+Core (the six confirmed Musts, plus CAP-15 added at slicing, CAP-16 added at replan and CAP-17 added 2026-12-22; CAP-18 is a later improvement added the same day):
 
 | ID | Capability / Workstream | Owning Children | OKRs Moved |
 | --- | --- | --- | --- |
@@ -62,6 +62,7 @@ Secondary (built after the core):
 | CAP-12 | Parchment export: a printable session keepsake | epic-parchment-export | OKR-1 |
 | CAP-13 | Rules dial, from cinematic to by-the-book (largest; first to cut) | epic-rules-dial | OKR-1 |
 | CAP-14 | Per-campaign DM voice and personality | epic-dm-voice | OKR-1 |
+| CAP-18 | Faster relevance judge: measure the judge on real table talk and try a faster, cheaper decision model (Jev is the candidate) | epic-faster-relevance-judge | OKR-1 |
 
 ## Invariants
 
@@ -123,6 +124,7 @@ Secondary (built after the core):
 - Assumption: In text v1 the DM attention phrase is a DM's-turn notification; voice comes later.
 - Decision: 2026-12-19 — replan: the deployed app let anyone with the URL spend model tokens, so accounts (CAP-16, epic-accounts) moved from the backlog to before epic-scene-play. Players sign in by email link, no anonymous access, and only allowlisted emails create a table. Owner's decision.
 - Decision: 2026-12-22 — added CAP-17 (epic-admin-dm-view): the site owner views a table as the DM sees it, with a log of the DM's decisions. It follows epic-scene-play and epic-accounts. Owner's decision.
+- Decision: 2026-12-22 — added CAP-18 (epic-faster-relevance-judge) from the relevance-judge research: measure the judge on real talk and try a faster, cheaper decision model later. Owner's decision.
 - Open question: Who pays, one host or each player? Owner: Borkur.
 - Open question: Who owns campaign data when a player leaves? Owner: Borkur.
 - Open question: How much latency can an exchange tolerate? Owner: Borkur.
