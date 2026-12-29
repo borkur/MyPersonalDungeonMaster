@@ -83,6 +83,17 @@ describe('create', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Storage is unavailable.')
     expect(screen.queryByText(/Share this link/)).not.toBeInTheDocument()
   })
+
+  it('E16-REQ-14 tells an unlisted account that creating a table is by invitation', async () => {
+    const deps = makeDeps({
+      createTable: vi.fn().mockRejectedValue(new ApiError(403, 'forbidden', 'Not allowed.')),
+    })
+    render(<App deps={deps} path="/" />)
+    await userEvent.type((await screen.findByLabelText('Table name')), 'x')
+    await userEvent.click(screen.getByRole('button', { name: 'Create table' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Creating a table is by invitation.')
+    expect(screen.queryByText(/Share this link/)).not.toBeInTheDocument()
+  })
 })
 
 describe('join', () => {

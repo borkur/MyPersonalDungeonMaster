@@ -22,7 +22,7 @@ Hosts the DM service and the web app on Google Cloud Run, with a hosted Supabase
    gcloud auth login
    gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com --project <your-project-id>
    ```
-6. **Variables.** `cp deploy/.env.example deploy/.env` and fill in `GCP_PROJECT`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY` and `EXTRACTOR_MODEL` (the DM service needs a key and a model id for the extractor tier; it refuses to start without them). `GCP_REGION` defaults to `us-central1`. `deploy/.env` is git-ignored.
+6. **Variables.** `cp deploy/.env.example deploy/.env` and fill in `GCP_PROJECT`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY` and `EXTRACTOR_MODEL` (the DM service needs a key and a model id for the extractor tier; it refuses to start without them). Also set `CREATOR_ALLOWLIST`, a comma-separated list of the emails allowed to create a table (compared ignoring case). It is optional for the script, which only warns when it is empty, but then no one can create a table on the deployed service. People not on the list can still join a table by its link. `GCP_REGION` defaults to `us-central1`. `deploy/.env` is git-ignored.
 
 The DM service takes its Supabase keys as plain Cloud Run environment variables (no Secret Manager).
 
@@ -65,6 +65,13 @@ Cloud Run gives each service two addresses, for example `web-<hash>-uc.a.run.app
 ## Update
 
 Re-run `bash deploy/deploy.sh`. It redeploys both services and keeps `PUBLIC_BASE_URL` on the existing web origin. Run `supabase db push --remote` first when migrations changed, and check `supabase migration list --remote`.
+
+## Verify the creator allowlist (manual, once after deploy)
+
+1. Check the `dm` service has the variable: `gcloud run services describe dm --region <region> --format='value(spec.template.spec.containers[0].env)'` shows `CREATOR_ALLOWLIST`. To change it later, `gcloud run services update dm --region <region> --update-env-vars "^|^CREATOR_ALLOWLIST=a@x.com,b@y.org"` (the `^|^` makes `|` the separator so the commas stay in the value).
+2. Sign in on the web URL with a listed email, create a table, and see the join link.
+3. Sign in with an email that is not listed and create a table: the app says "Creating a table is by invitation." and shows no table.
+4. With that unlisted account, open a valid join link: it joins as a member.
 
 ## Verify sign-in (manual, once after deploy)
 

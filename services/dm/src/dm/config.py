@@ -18,6 +18,8 @@ class Settings:
     extractor_model: str
     # Extra browser origins allowed besides the one in public_base_url. Optional.
     cors_origins: tuple[str, ...] = ()
+    # Emails allowed to create a table, lowercased. Optional; empty means no one can.
+    creator_allowlist: tuple[str, ...] = ()
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -38,4 +40,9 @@ class Settings:
         extra = tuple(
             o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()
         )
-        return cls(**values, cors_origins=extra)
+        allow = tuple(
+            e.strip().lower()
+            for e in os.environ.get("CREATOR_ALLOWLIST", "").split(",")
+            if e.strip()
+        )
+        return cls(**values, cors_origins=extra, creator_allowlist=allow)

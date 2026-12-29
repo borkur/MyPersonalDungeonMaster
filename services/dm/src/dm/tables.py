@@ -113,9 +113,19 @@ class TableStore(Protocol):
     ) -> Answered: ...
 
 
+@dataclass(frozen=True)
+class Identity:
+    user_id: str
+    email: str | None
+    email_confirmed: bool
+
+
 class TokenVerifier(Protocol):
     def verify(self, token: str) -> str:
         """Return the token's `sub` (user id) or raise AuthError."""
+
+    def identify(self, token: str) -> "Identity":
+        """Like `verify`, but also return the account's email and whether it is confirmed."""
 
 
 def build_join_link(public_base_url: str, token: UUID) -> str:
@@ -338,6 +348,9 @@ class SupabaseTokenVerifier:
         self._timeout = timeout
 
     def verify(self, token: str) -> str:
+        return self.identify(token).user_id
+
+    def identify(self, token: str) -> Identity:
         import httpx
 
         try:
@@ -362,4 +375,6 @@ class SupabaseTokenVerifier:
             # INV-11: only a signed-in, non-anonymous account is served. A reply without
             # the flag is refused too (fail closed).
             raise AuthError()
-        return sub
+        email = body.get("email")
+        confirmed = bool(body.get("email_confirmed_at")) and isinstance(email, str) and bool(email)
+        return Identity(sub, email if isinstance(email, str) else None, confirmed)

@@ -3,14 +3,14 @@ title: 'Only allowlisted emails can create a table'
 type: feature
 ticket: 'story-only-allowlisted-emails-can-create-a-table'
 created: '2026-12-29'
-status: draft
-baseline_revision: ''
+status: built
+baseline_revision: '6abb610f01ba8743e328257b14fff8cf90a15515'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md, _bmad-output/initiative-my-personal-dungeon-master/tickets/epic-accounts/epic-accounts.md]
 ---
@@ -71,6 +71,17 @@ context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-perso
 ## Plan Change Log
 
 ## Review Triage Log
+
+Quick review, one pass.
+
+| Verdict | Route | Finding and evidence |
+|---|---|---|
+| medium | patch | The real-verifier branch for a confirmed timestamp with a missing or empty email had no test. Added one. |
+| low | rejected | `create_app` takes the settings list only when it builds its own store and verifier: production does, and an injected set fails closed. |
+| low | rejected | The integration test counts all `game_table` rows: tests run in order against a freshly reset database. |
+| low | rejected | The shared `LISTED` set in the integration tests: no other caller depends on it. |
+| low | rejected | A dead call in `test_a_bad_token_still_gets_401_on_create`: harmless. |
+| low | rejected | The `^|^` separator in `deploy.sh` would split a value containing `|`: none of the existing values has one; the syntax matches gcloud's documented form but the real deploy has not run. |
 
 ## Design Notes
 

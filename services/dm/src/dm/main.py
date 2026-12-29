@@ -3,6 +3,7 @@
 import json
 import logging
 import sys
+from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor, wait as wait_futures
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -158,10 +159,13 @@ def create_app(
     public_base_url: str | None = None,
     extra_origins: tuple[str, ...] = (),
     judge: RelevanceJudge | None = None,
+    creator_allowlist: Collection[str] | None = None,
 ) -> FastAPI:
     """`judge` None means shared messages are not judged and stay pending (nothing is kept)."""
     if store is None or verifier is None or public_base_url is None:
         settings = Settings.from_env()
+        if creator_allowlist is None:
+            creator_allowlist = settings.creator_allowlist
         judge = judge or RelevanceJudge(
             ClaudeAdapter(settings.anthropic_api_key, {"extractor": settings.extractor_model})
         )
@@ -173,6 +177,15 @@ def create_app(
         )
         public_base_url = public_base_url or settings.public_base_url
         extra_origins = extra_origins or settings.cors_origins
+
+    # Unset means no one may create a table (fail closed). Compared ignoring case.
+    allowlist = creator_allowlist if creator_allowlist is not None else ()
+
+    def may_create(identity) -> bool:
+        if not identity.email_confirmed or not identity.email:
+            return False
+        email = identity.email.strip().lower()
+        return any(email == listed.strip().lower() for listed in allowlist)
 
     app = FastAPI(title="DM service")
     app.add_middleware(
@@ -207,8 +220,10 @@ def create_app(
         if token is None:
             return error_response(401, "unauthorized", "A bearer access token is required.")
         try:
-            user_id = verifier.verify(token)
-            created = store.create_table(body.name, user_id)
+            identity = verifier.identify(token)
+            if not may_create(identity):
+                return error_response(403, "forbidden", "Creating a table is by invitation.")
+            created = store.create_table(body.name, identity.user_id)
         except AuthError:
             return error_response(401, "unauthorized", "The access token is not valid.")
         except StorageError as exc:

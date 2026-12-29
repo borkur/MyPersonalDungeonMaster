@@ -24,6 +24,10 @@ pytestmark = [
 ]
 
 
+# Emails allowed to create a table; signed_in_token adds each new user unless told not to.
+LISTED = set()
+
+
 def admin_user():
     """A confirmed, non-anonymous user made through the admin API; returns (id, email, password)."""
     email = f"user-{uuid.uuid4().hex[:12]}@example.test"
@@ -37,9 +41,13 @@ def admin_user():
     return r.json()["id"], email, password
 
 
-def signed_in_token():
-    """A fresh non-anonymous user's access token, by password sign-in; returns (token, user id)."""
+def signed_in_token(listed=True):
+    """A fresh non-anonymous user's access token, by password sign-in; returns (token, user id).
+
+    The user's email goes on the creator allowlist unless `listed` is False."""
     user_id, email, password = admin_user()
+    if listed:
+        LISTED.add(email)
     r = httpx.post(
         f"{URL}/auth/v1/token?grant_type=password",
         headers={"apikey": ANON},
@@ -61,7 +69,7 @@ def rest(key, path="game_table", **kw):
 def make_client(url=URL, judge=None):
     app = create_app(
         SupabaseTableStore(url, SERVICE), SupabaseTokenVerifier(URL, ANON), "http://web.test",
-        judge=judge,
+        judge=judge, creator_allowlist=LISTED,
     )
     return JudgedClient(app, raise_server_exceptions=False)
 
@@ -680,3 +688,37 @@ def test_anonymous_token_is_refused_on_every_endpoint(monkeypatch):
         r = getattr(c, method)(path, headers=h, **({"json": body} if body is not None else {}))
         assert r.status_code == 401, path
     assert rest(SERVICE, f"member?user_id=eq.{user_id}").json() == []
+
+
+def test_unlisted_user_cannot_create_but_can_join():
+    c = make_client()
+    owner_tok, _ = signed_in_token()
+    guest_tok, guest_id = signed_in_token(listed=False)
+    tables_before = len(rest(SERVICE).json())
+    r = c.post("/tables", json={"name": "Nope"}, headers=bearer(guest_tok))
+    assert r.status_code == 403 and r.json()["error"]["code"] == "forbidden"
+    assert len(rest(SERVICE).json()) == tables_before
+    members = httpx.get(
+        f"{URL}/rest/v1/member?user_id=eq.{guest_id}",
+        headers={"apikey": SERVICE, "Authorization": f"Bearer {SERVICE}"},
+    ).json()
+    assert members == []
+
+    _, link = created(c, owner_tok, "Open door")
+    r = c.post(f"/join/{link}", json={"display_name": "Guest"}, headers=bearer(guest_tok))
+    assert r.status_code == 200 and r.json()["display_name"] == "Guest"
+
+
+def test_listed_user_creates_when_the_list_is_in_another_case():
+    user_id, email, password = admin_user()
+    r = httpx.post(
+        f"{URL}/auth/v1/token?grant_type=password", headers={"apikey": ANON},
+        json={"email": email, "password": password},
+    )
+    r.raise_for_status()
+    app = create_app(
+        SupabaseTableStore(URL, SERVICE), SupabaseTokenVerifier(URL, ANON), "http://web.test",
+        creator_allowlist=(email.upper(),),
+    )
+    c = JudgedClient(app, raise_server_exceptions=False)
+    assert c.post("/tables", json={"name": "Case"}, headers=bearer(r.json()["access_token"])).status_code == 201

@@ -13,6 +13,7 @@ from dm.tables import (
     AuthError,
     BadRecipient,
     CreatedTable,
+    Identity,
     InvalidLink,
     JoinLink,
     Member,
@@ -30,6 +31,15 @@ class FakeVerifier:
         if token != "good":
             raise AuthError()
         return "11111111-1111-1111-1111-111111111111"
+
+    email = "gm@example.test"
+    confirmed = True
+
+    def identify(self, token):
+        return Identity(self.verify(token), self.email, self.confirmed)
+
+
+LISTED = ("gm@example.test",)
 
 
 class FakeStore:
@@ -189,7 +199,9 @@ class FakeStore:
 
 def client(store=None, judge=None):
     store = store or FakeStore()
-    app = create_app(store, FakeVerifier(), "https://dm.example/", judge=judge)
+    app = create_app(
+        store, FakeVerifier(), "https://dm.example/", judge=judge, creator_allowlist=LISTED
+    )
     return JudgedClient(app, raise_server_exceptions=False), store
 
 
@@ -246,6 +258,9 @@ OTHER = "22222222-2222-2222-2222-222222222222"
 class OtherVerifier(FakeVerifier):
     def verify(self, token):
         return OTHER if token == "other" else super().verify(token)
+
+    def identify(self, token):
+        return Identity(self.verify(token), self.email, self.confirmed)
 
 
 def joiner():
@@ -1112,9 +1127,94 @@ def test_every_endpoint_but_health_refuses_an_anonymous_token(method, path, body
         def verify(self, token):
             raise AuthError()
 
+        identify = verify
+
     store = FakeStore()
     c = JudgedClient(create_app(store, Anonymous(), "https://dm.example/"), raise_server_exceptions=False)
     r = getattr(c, method)(path, headers=AUTH, **({"json": body} if body is not None else {}))
     assert r.status_code == 401
     assert store.calls == []
     assert c.get("/health").status_code == 200
+
+
+# --- Only allowlisted emails can create a table (E16-REQ-10 to E16-REQ-13) ---
+
+
+def create_with(allowlist, email="gm@example.test", confirmed=True):
+    verifier = FakeVerifier()
+    verifier.email, verifier.confirmed = email, confirmed
+    store = FakeStore()
+    app = create_app(store, verifier, "https://dm.example/", creator_allowlist=allowlist)
+    c = JudgedClient(app, raise_server_exceptions=False)
+    return c.post("/tables", json={"name": "T"}, headers=AUTH), store
+
+
+def test_unlisted_email_is_refused_and_nothing_is_written():
+    r, store = create_with(("other@example.test",))
+    assert r.status_code == 403 and r.json()["error"]["code"] == "forbidden"
+    assert store.calls == []
+
+
+def test_listed_email_in_another_case_creates_a_table():
+    r, store = create_with(("me@x.com",), email="Me@X.com")
+    assert r.status_code == 201 and len(store.calls) == 1
+    r, store = create_with(("ME@X.COM",), email="me@x.com")
+    assert r.status_code == 201
+
+
+@pytest.mark.parametrize("allowlist", [(), None])
+def test_empty_or_unset_allowlist_refuses_everyone(allowlist):
+    r, store = create_with(allowlist)
+    assert r.status_code == 403 and r.json()["error"]["code"] == "forbidden"
+    assert store.calls == []
+
+
+@pytest.mark.parametrize("email,confirmed", [("gm@example.test", False), (None, True), ("", True)])
+def test_unconfirmed_email_is_refused_even_if_listed(email, confirmed):
+    r, store = create_with(("gm@example.test",), email=email, confirmed=confirmed)
+    assert r.status_code == 403 and store.calls == []
+
+
+def test_a_bad_token_still_gets_401_on_create():
+    r, _ = create_with(("gm@example.test",))
+    c, _ = client()
+    assert c.post("/tables", json={"name": "T"}, headers={"Authorization": "Bearer bad"}).status_code == 401
+
+
+def test_settings_read_the_allowlist_lowercased(monkeypatch):
+    from dm.config import Settings
+
+    for k, v in {
+        "SUPABASE_URL": "http://s", "SUPABASE_SERVICE_ROLE_KEY": "svc", "SUPABASE_ANON_KEY": "anon",
+        "PUBLIC_BASE_URL": "https://web.example", "ANTHROPIC_API_KEY": "k", "EXTRACTOR_MODEL": "m",
+    }.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("CREATOR_ALLOWLIST", raising=False)
+    assert Settings.from_env().creator_allowlist == ()
+    monkeypatch.setenv("CREATOR_ALLOWLIST", "")
+    assert Settings.from_env().creator_allowlist == ()
+    monkeypatch.setenv("CREATOR_ALLOWLIST", " Me@X.com , b@y.org ,")
+    assert Settings.from_env().creator_allowlist == ("me@x.com", "b@y.org")
+
+
+def test_real_verifier_identifies_a_confirmed_email(monkeypatch):
+    from dm.tables import SupabaseTokenVerifier
+
+    stubbed_user_endpoint(
+        monkeypatch,
+        {"id": USER, "is_anonymous": False, "email": "a@b.c", "email_confirmed_at": "2026-01-01T00:00:00Z"},
+    )
+    assert SupabaseTokenVerifier("http://x", "k").identify("t") == Identity(USER, "a@b.c", True)
+    stubbed_user_endpoint(monkeypatch, {"id": USER, "is_anonymous": False, "email": "a@b.c"})
+    assert SupabaseTokenVerifier("http://x", "k").identify("t").email_confirmed is False
+
+
+def test_real_verifier_treats_a_missing_or_empty_email_as_unconfirmed(monkeypatch):
+    from dm.tables import SupabaseTokenVerifier
+
+    for email in (None, ""):
+        stubbed_user_endpoint(
+            monkeypatch,
+            {"id": USER, "is_anonymous": False, "email": email, "email_confirmed_at": "2026-01-01T00:00:00Z"},
+        )
+        assert SupabaseTokenVerifier("http://x", "k").identify("t").email_confirmed is False

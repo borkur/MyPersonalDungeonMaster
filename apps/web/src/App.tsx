@@ -352,7 +352,11 @@ function CreateScreen({ deps }: { deps: Deps }) {
       setCreated(await deps.createTable(clean))
     } catch (err) {
       setCreated(null)
-      setError(errorMessage(err))
+      setError(
+        err instanceof ApiError && err.code === 'forbidden'
+          ? 'Creating a table is by invitation.'
+          : errorMessage(err),
+      )
     } finally {
       setBusy(false)
     }
