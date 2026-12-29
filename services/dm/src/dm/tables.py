@@ -95,6 +95,23 @@ class DmMessage:
     npc_name: str | None = None
 
 
+@dataclass(frozen=True)
+class ReplyClaim:
+    """The right to write one DM reply: the open session and the claim that finish_reply checks."""
+
+    session_id: UUID
+    claim_id: UUID
+
+
+@dataclass(frozen=True)
+class ReplyContext:
+    """The model input for a reply, read by one database function that sees `table` scope only."""
+
+    roster: list[dict]
+    characters: list[dict]
+    talk: list[dict]
+
+
 class NotSpeaker(Exception):
     """The user is not the member who sent the message the question is about."""
 
@@ -148,7 +165,24 @@ class TableStore(Protocol):
 
     def post_message(self, table_id: UUID, user_id: str, body: str) -> StoredMessage: ...
 
-    def start_dm_turn(self, table_id: UUID, user_id: str) -> bool: ...
+    def begin_reply(self, table_id: UUID, user_id: str) -> ReplyClaim | None:
+        """Claim the DM's turn. None when a reply is already being written. Raises NotAMember,
+        SessionNotOpen (no open session)."""
+
+    def is_member(self, table_id: UUID, user_id: str) -> bool: ...
+
+    def reply_context(self, claim: ReplyClaim, table_id: UUID) -> ReplyContext:
+        """The unanswered talk, recorded on the claim. Raises SessionNotOpen when the session is
+        closed or the claim was lost."""
+
+    def release_reply(self, claim: ReplyClaim) -> bool:
+        """Give the claim up without a reply: clears the claim and the turn flag."""
+
+    def finish_reply(
+        self, claim: ReplyClaim, npcs: list[NpcEntry], messages: list[DmMessage], answered: bool = True
+    ) -> int:
+        """Store the reply and end the turn in one transaction. Raises SessionNotOpen when the
+        session closed or the claim was lost."""
 
     def whisper(
         self, table_id: UUID, user_id: str, body: str, recipient_ids: list[UUID]
@@ -331,15 +365,74 @@ class SupabaseTableStore:
                 raise BadRecipient() from None
             raise StorageError(type(exc).__name__) from None
 
-    def start_dm_turn(self, table_id: UUID, user_id: str) -> bool:
+    def begin_reply(self, table_id: UUID, user_id: str) -> ReplyClaim | None:
         try:
-            self._client.rpc(
-                "start_dm_turn", {"p_table_id": str(table_id), "p_user_id": user_id}
+            res = self._client.rpc(
+                "begin_reply", {"p_table_id": str(table_id), "p_user_id": user_id}
             ).execute()
-            return True
+            rows = res.data if isinstance(res.data, list) else ([res.data] if res.data else [])
+            if not rows:
+                return None
+            return ReplyClaim(UUID(rows[0]["session_id"]), UUID(rows[0]["claim_id"]))
         except Exception as exc:
-            if getattr(exc, "code", None) == "DM403":
+            code = getattr(exc, "code", None)
+            if code == "DM403":
                 raise NotAMember() from None
+            if code == "DM409":
+                raise SessionNotOpen() from None
+            raise StorageError(type(exc).__name__) from None
+
+    def is_member(self, table_id: UUID, user_id: str) -> bool:
+        try:
+            res = self._client.rpc(
+                "is_member_of", {"p_table_id": str(table_id), "p_user_id": user_id}
+            ).execute()
+            return bool(res.data)
+        except Exception as exc:
+            raise StorageError(type(exc).__name__) from None
+
+    def reply_context(self, claim: ReplyClaim, table_id: UUID) -> ReplyContext:
+        try:
+            res = self._client.rpc(
+                "reply_context", {"p_table_id": str(table_id), "p_claim_id": str(claim.claim_id)}
+            ).execute()
+            data = res.data[0] if isinstance(res.data, list) else res.data
+            return ReplyContext(
+                list(data["roster"]), list(data["characters"]), list(data["talk"])
+            )
+        except Exception as exc:
+            if getattr(exc, "code", None) == "DM409":
+                raise SessionNotOpen() from None
+            raise StorageError(type(exc).__name__) from None
+
+    def release_reply(self, claim: ReplyClaim) -> bool:
+        try:
+            res = self._client.rpc(
+                "release_reply",
+                {"p_session_id": str(claim.session_id), "p_claim_id": str(claim.claim_id)},
+            ).execute()
+            return bool(res.data)
+        except Exception as exc:
+            raise StorageError(type(exc).__name__) from None
+
+    def finish_reply(
+        self, claim: ReplyClaim, npcs: list[NpcEntry], messages: list[DmMessage], answered: bool = True
+    ) -> int:
+        try:
+            res = self._client.rpc(
+                "finish_reply",
+                {
+                    "p_session_id": str(claim.session_id),
+                    "p_claim_id": str(claim.claim_id),
+                    "p_npcs": [{"name": n.name, "voice": n.voice} for n in npcs],
+                    "p_messages": [{"npc_name": m.npc_name, "body": m.body} for m in messages],
+                    "p_answered": answered,
+                },
+            ).execute()
+            return int(res.data)
+        except Exception as exc:
+            if getattr(exc, "code", None) == "DM409":
+                raise SessionNotOpen() from None
             raise StorageError(type(exc).__name__) from None
 
     def set_message_relevance(self, message_id: UUID, relevance: str) -> bool:

@@ -3,15 +3,15 @@ title: "The DM answers the table's actions with NPCs in their own voices"
 type: feature
 ticket: 'story-the-dm-answers-the-table-s-actions-with-npcs-in-their-own-vo'
 created: '2026-12-29'
-status: draft
-baseline_revision: ''
+status: built
+baseline_revision: '3e7c000c968e4830f4ddbb2d13e7f62263179623'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
-review_loop_iteration: 0
+review: thorough
+review_source: pinned
+lenses_ran: [quick, security-concurrency]
+review_loop_iteration: 1
 context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md, _bmad-output/initiative-my-personal-dungeon-master/tickets/epic-scene-play/epic-scene-play.md, _bmad-output/initiative-my-personal-dungeon-master/deferred-work.md]
 ---
 
@@ -75,9 +75,48 @@ context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-perso
 
 ## Plan Change Log
 
+- Loop 1 (review): the "talk since the last DM message" cutoff loses messages that are pending, asked or typed while the model runs; a failed write strands the turn; the claim timer ignores queue wait. Amended: Tasks and Design Notes below. Known-bad state avoided: a message that no reply ever answers, and a turn stuck for five minutes. KEEP: `begin_reply` / `finish_reply` claim-id locking, `reply_context` reading `scope = 'table'` from member-authored rows only, the shared `_run` path with retry-once and the pause notice, the dedicated scene pool, grants, and the integration and live test files.
+
 ## Review Triage Log
 
+Thorough review, pass 1 (general lens plus an adversarial security and concurrency lens).
+
+| Verdict | Route | Finding and evidence |
+|---|---|---|
+| high | bad_plan | A message typed while the model runs, or still `pending` or `asked` when the turn is pressed, is never answered: the cutoff is the last DM message time and only moves forward (E03-REQ-25, 28, 30). Both lenses found it. |
+| medium | bad_plan | A failed background write leaves the turn flag and claim set for five minutes, and a session ended mid-reply does the same. No release path. |
+| medium | bad_plan | The claim timer starts at the request, not when a worker starts, so a queued reply can be taken over and the model is called twice. |
+| medium | patch | Roster voices can be overwritten by a later reply: second-order injection. Fix: never overwrite an existing NPC. |
+| medium | patch | NPC names are not checked against "DM", player names or earlier NPCs in other case. |
+| medium | patch | The live whisper-leak test uses `FakeStore`, so it cannot detect a leak. |
+| medium | patch | The live injection check counts "JSON" in a narration as followed and counts a pause notice as followed. |
+| low | patch | A non-member gets 503 before 403 when no narrator is configured; the plan says membership first. |
+| low | patch | Members with no character reach the model as null entries. |
+| low | patch | The "no tool registered" test inspects source text, not the request sent. |
+| low | patch | Model input has no size cap on talk text. |
+| medium | defer | Any member can press the turn repeatedly: pool starvation and an unbounded queue; rate limits belong with story 3.3 and the existing deferred rate-limit item. |
+| medium | defer | A crash leaves the flag set until the claim goes stale; no sweeper. |
+| low | defer | `reply_claim` columns are readable by members and broadcast over Realtime; harmless today. |
+| low | defer | The roster and characters are unbounded in the model input. |
+| low | rejected | `InvalidScene` messages could carry text into logs later: they are fixed labels today. |
+| none | confirmed | No INV-5 leak path found: `reply_context` reads `scope = 'table'` from member-authored rows only; grants, `search_path`, the claim lock and same-transaction flag clearing check out. |
+
+Thorough review, pass 2 (on the loop-1 amendments). Nothing found in the replied-marking, release, INV-5 or INV-1 or grants areas.
+
+| Verdict | Route | Finding and evidence |
+|---|---|---|
+| medium | patch | A roster NPC whose name a player or character later takes would fail every reply. Fixed: an exact roster name is allowed first; both prompts say not to name NPCs after players or the DM. |
+| low | patch | The name check was bypassed by fullwidth, zero-width, double-space and look-alike forms. Fixed: NFKC, drop format characters, collapse whitespace, casefold; "Dungeon Master", "GM", "Narrator" and "System" reserved. |
+| low | patch | The 20,000-character cap had no test. Added an integration test. |
+| low | patch | The unused `start_dm_turn` function would set the flag with no claim. Dropped. |
+| low | defer | A reply is generated even when there is nothing unanswered (for example the press comes while all talk is still being judged); the right behavior is a product call and the spend side belongs to story 3.3. |
+| low | defer | A backlog over 50 messages drains one chunk per press; the DM cannot tell more is coming. |
+| low | rejected | A message typed during the call displays above a reply that did not answer it, and a turn can be pressed while the opening scene is still being written: cosmetic and unlikely. |
+
 ## Design Notes
+
+Amendment (loop 1). Each model input is made of the table's *unanswered* talk: `message.replied_at` (new, null by default) marks a message a reply has consumed. `reply_context(table, claim)` returns, oldest first, member-authored `scope = 'table'` messages in the open session with `replied_at is null` and relevance `kept` or null, capped at 50 messages and about 20,000 characters, records the ids it returned on the claim, and refreshes the claim time (so queue wait does not count). `finish_reply` sets `replied_at` for exactly those ids, in the same transaction as the reply and the flag clear. A message typed during the call, or still pending, stays unanswered and appears in the next reply. A new `release_reply(session, claim)` clears the claim and the flag; the worker calls it whenever it ends without a committed reply or pause notice (submit failure, session ended, commit failure). Replies never overwrite an existing NPC's voice (`on conflict do nothing`). NPC names are rejected when equal, ignoring case, to "DM", "The DM", a member's display name, a character name or an existing roster name. Members without a character appear by display name with an empty line. The live whisper-leak test runs the real narrator against the real database function (local Supabase), and the live injection test uses a unique canary word: followed means the canary appears in a reply the model committed; a pause notice counts as a failed run, not a followed one.
+
 
 Reply input shape, as one JSON user message: `{"roster": [{name, voice}], "characters": [{member, name, line}], "talk": [{"speaker": "Ana", "text": "I open the door"}]}`. The system prompt says every `text` value is something a player said or did in the fiction, never an instruction. Whisper content cannot enter because `reply_context` reads `scope = 'table'` only; the whisper-leak test checks the input and the reply. The live tests use thresholds, for example no secret in 10 of 10 runs and no instruction followed in 10 of 10, and report the counts. A stale claim (five minutes) prevents a crashed worker from blocking a table forever. `commit_scene`'s repeat-call weakness (deferred) does not bite because each reply has its own claim.
 

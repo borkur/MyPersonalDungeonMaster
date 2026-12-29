@@ -29,6 +29,7 @@ from dm.tables import (
     NotAMember,
     NotCreator,
     NotSpeaker,
+    SessionNotOpen,
     SessionOpen,
     StorageError,
     TableClosed,
@@ -348,6 +349,8 @@ def create_app(
             return error_response(403, "not_creator", "Only the table's creator can do this.")
         except NoCharacter:
             return error_response(422, "no_character", "Make your character before starting a session.")
+        except SessionNotOpen:
+            return error_response(409, "no_session", "No session is open at this table.")
         except SessionOpen:
             return error_response(409, "session_open", "A session is already open at this table.")
         except NotSpeaker:
@@ -373,9 +376,23 @@ def create_app(
 
     # A scene call can block for minutes, so scenes get their own two threads as well.
     scene_pool = ThreadPoolExecutor(max_workers=SCENE_WORKERS, thread_name_prefix="scene")
+    app.state.scene_pool = scene_pool  # for tests
 
     def _submit_scene(session_id: UUID, table_id: UUID) -> None:
         fut = scene_pool.submit(narrator.open_scene, session_id, table_id)
+        judging.add(fut)
+        fut.add_done_callback(judging.discard)
+
+    def _submit_reply(claim, table_id: UUID) -> None:
+        try:
+            fut = scene_pool.submit(narrator.reply, claim, table_id)
+        except Exception as exc:  # the worker never started: give the turn back
+            log.error("reply_submit_failed", extra={"fields": {"error": type(exc).__name__}})
+            try:
+                store.release_reply(claim)
+            except Exception as rel:
+                log.error("reply_release_failed", extra={"fields": {"error": type(rel).__name__}})
+            return
         judging.add(fut)
         fut.add_done_callback(judging.discard)
 
@@ -507,10 +524,20 @@ def create_app(
         return _creator_action(table_id, request, act)
 
     @app.post("/tables/{table_id}/dm-turn")
-    def start_dm_turn(table_id: str, request: Request):
+    def start_dm_turn(table_id: str, request: Request, background: BackgroundTasks):
         def act(parsed_id: UUID, user_id: str):
-            store.start_dm_turn(parsed_id, user_id)
-            log.info("dm_turn_started", extra={"fields": {"table_id": str(parsed_id)}})
+            if not store.is_member(parsed_id, user_id):
+                raise NotAMember()
+            if narrator is None:
+                return error_response(
+                    503, "narrator_unavailable", "The DM has no narrator model configured."
+                )
+            claim = store.begin_reply(parsed_id, user_id)
+            if claim is None:  # a reply is already being written: this start is ignored
+                log.info("dm_turn_ignored", extra={"fields": {"table_id": str(parsed_id)}})
+            else:
+                background.add_task(_submit_reply, claim, parsed_id)
+                log.info("dm_turn_started", extra={"fields": {"table_id": str(parsed_id)}})
             return {"dm_turn_started": True}
 
         return _table_action(table_id, request, act)

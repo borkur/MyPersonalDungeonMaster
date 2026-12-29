@@ -485,6 +485,30 @@ describe('table channels', () => {
     await vi.waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument())
   })
 
+  it('E03-REQ-28 the notice stays while members type and clears when the reply arrives', async () => {
+    let fire!: () => void
+    const getTable = vi
+      .fn()
+      .mockResolvedValueOnce({ name: 'T', dm_turn_started: true })
+      .mockResolvedValueOnce({ name: 'T', dm_turn_started: true })
+      .mockResolvedValue({ name: 'T', dm_turn_started: false })
+    const deps = makeDeps({
+      ...mine,
+      getTable,
+      subscribeTable: vi.fn().mockImplementation((_id: string, cb: () => void) => {
+        fire = cb
+        return () => {}
+      }),
+    })
+    render(<App deps={deps} path="/" />)
+    expect(await screen.findByRole('status')).toHaveTextContent('The DM is acting.')
+    fire() // a member's message arrives; the turn is still started
+    await vi.waitFor(() => expect(getTable).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('status')).toHaveTextContent('The DM is acting.')
+    fire() // the reply posts and the flag clears
+    await vi.waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument())
+  })
+
   it('E02-REQ-22 no notice when the turn has not started', async () => {
     render(<App deps={makeDeps(mine)} path="/" />)
     await screen.findByRole('list', { name: 'Messages' })

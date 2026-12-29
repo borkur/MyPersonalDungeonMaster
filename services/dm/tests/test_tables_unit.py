@@ -24,6 +24,8 @@ from dm.tables import (
     NotSpeaker,
     OpenedSession,
     PartyEntry,
+    ReplyClaim,
+    ReplyContext,
     SessionNotOpen,
     SessionOpen,
     StorageError,
@@ -53,6 +55,7 @@ class FakeStore:
         self.calls = []
         self.fail = False
         self.fail_commit = False
+        self.fail_release = False
         self.commit_failures = 0  # the next n commit_scene calls fail
         self.names = {}
         self.tokens = {}  # token -> table id
@@ -67,6 +70,12 @@ class FakeStore:
         self.sessions = {}  # session id -> {"table": id, "open": bool}
         self.npcs = []  # (session id, name, voice)
         self.dm_messages = []  # (session id, npc_name, body, scope)
+        self.claims = {}  # session id -> claim id of the reply being written
+        self.whispers = []  # (table id, body): never part of a reply context
+        self.contexts = []  # every reply_context result
+        self.replied = set()  # message ids a reply has answered
+        self.claim_ids = {}  # session id -> message ids the claim's input carried
+        self.released = []
 
     def create_table(self, name, user_id):
         if self.fail:
@@ -134,7 +143,6 @@ class FakeStore:
         if (table_id, user_id) not in self.members:
             raise NotAMember()
         self.calls.append(("message", table_id, user_id, body))
-        self.turn_started.discard(table_id)
         msg = StoredMessage(
             uuid.uuid4(), table_id, self.members[(table_id, user_id)], "table", body,
             "2026-12-16T00:00:00+00:00",
@@ -244,20 +252,86 @@ class FakeStore:
         if any(r == mine or r not in valid for r in recipient_ids):
             raise BadRecipient()
         self.calls.append(("whisper", table_id, user_id, body, list(recipient_ids)))
+        self.whispers.append((table_id, body))
         return StoredMessage(
             uuid.uuid4(), table_id, mine, "members" if recipient_ids else "dm_only", body,
             "2026-12-16T00:00:00+00:00",
         )
 
-    def start_dm_turn(self, table_id, user_id):
+    def _open_session_of(self, table_id):
+        return next((k for k, v in self.sessions.items() if v["table"] == table_id and v["open"]), None)
+
+    def begin_reply(self, table_id, user_id):
         if self.fail:
             raise StorageError("down")
         if (table_id, user_id) not in self.members:
             raise NotAMember()
+        sid = self._open_session_of(table_id)
+        if sid is None:
+            raise SessionNotOpen()
+        if sid in self.claims:
+            return None
+        self.claims[sid] = uuid.uuid4()
         self.calls.append(("turn", table_id, user_id))
         self.turn_started.add(table_id)
+        return ReplyClaim(sid, self.claims[sid])
+
+    def is_member(self, table_id, user_id):
+        if self.fail:
+            raise StorageError("down")
+        return (table_id, user_id) in self.members
+
+    def reply_context(self, claim, table_id):
+        if self.fail:
+            raise StorageError("down")
+        sid = self._open_session_of(table_id)
+        if sid is None or self.claims.get(sid) != claim.claim_id:
+            raise SessionNotOpen()
+        names = {mid: self.names.get(mid, "Ayla") for (t, _), mid in self.members.items() if t == table_id}
+        carried = [
+            m for m in self.messages.values()
+            if m.table_id == table_id and m.scope == "table" and m.message_id not in self.replied
+            and self.relevance.get(m.message_id) in (None, "kept")
+        ][:50]
+        self.claim_ids[sid] = [m.message_id for m in carried]
+        talk = [{"speaker": names.get(m.member_id, "Ayla"), "text": m.body} for m in carried]
+        roster = [{"name": n, "voice": v} for (s_, n, v) in self.npcs if s_ == sid]
+        chars = []
+        for mid, name in names.items():
+            c = self.characters.get(mid)
+            chars.append({"member": name, "name": c.name if c else name, "line": c.line if c else ""})
+        ctx = ReplyContext(roster, chars, talk)
+        self.contexts.append(ctx)
+        return ctx
+
+    def release_reply(self, claim):
+        if self.fail_release:
+            raise StorageError("down")
+        if self.claims.get(claim.session_id) != claim.claim_id:
+            return False
+        del self.claims[claim.session_id]
+        self.claim_ids.pop(claim.session_id, None)
+        self.turn_started.discard(self.sessions[claim.session_id]["table"])
+        self.released.append(claim)
         return True
 
+    def finish_reply(self, claim, npcs, messages, answered=True):
+        if self.fail_commit:
+            raise StorageError("down")
+        s = self.sessions.get(claim.session_id)
+        if s is None or not s["open"] or self.claims.get(claim.session_id) != claim.claim_id:
+            raise SessionNotOpen()
+        for n in npcs:
+            if not any(x[0] == claim.session_id and x[1] == n.name for x in self.npcs):
+                self.npcs.append((claim.session_id, n.name, n.voice))
+        for m in messages:
+            self.dm_messages.append((claim.session_id, m.npc_name, m.body, "table"))
+        carried = self.claim_ids.pop(claim.session_id, [])
+        if answered:
+            self.replied.update(carried)
+        del self.claims[claim.session_id]
+        self.turn_started.discard(s["table"])
+        return len(messages)
 
 def client(store=None, judge=None, narrator=None):
     store = store or FakeStore()
@@ -577,9 +651,12 @@ USER = "11111111-1111-1111-1111-111111111111"
 
 
 def member_table():
+    from dm.llm import FakeLlm
+    from dm.scene import SceneNarrator
+
     store = FakeStore()
     store.members[(TID, USER)] = uuid.uuid4()
-    c, _ = client(store)
+    c, _ = client(store, narrator=SceneNarrator(FakeLlm("not json"), store))
     return c, store
 
 
@@ -657,14 +734,12 @@ def test_message_storage_failure_is_503():
     assert r.status_code == 503 and r.json()["error"]["code"] == "storage_unavailable"
 
 
-def test_dm_turn_start_repeat_and_cleared_by_message():
+def test_dm_turn_stays_started_when_a_member_types():
+    # E03-REQ-28 supersedes E02-REQ-23: a message no longer ends the turn.
     c, store = member_table()
-    for _ in range(2):
-        r = c.post(f"/tables/{TID}/dm-turn", headers=AUTH)
-        assert r.status_code == 200 and r.json() == {"dm_turn_started": True}
-    assert TID in store.turn_started
+    store.turn_started.add(TID)
     c.post(f"/tables/{TID}/messages", json={"body": "hi"}, headers=AUTH)
-    assert TID not in store.turn_started
+    assert TID in store.turn_started
 
 
 def whisper_table():

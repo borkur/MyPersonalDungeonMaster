@@ -11,7 +11,9 @@ from fastapi.testclient import TestClient
 
 from judging import JudgedClient
 
+from dm.llm import FakeLlm
 from dm.main import create_app
+from dm.scene import SceneNarrator
 from dm.tables import SupabaseTableStore, SupabaseTokenVerifier
 
 URL = os.environ.get("SUPABASE_URL")
@@ -67,9 +69,10 @@ def rest(key, path="game_table", **kw):
 
 
 def make_client(url=URL, judge=None):
+    store = SupabaseTableStore(url, SERVICE)
     app = create_app(
-        SupabaseTableStore(url, SERVICE), SupabaseTokenVerifier(URL, ANON), "http://web.test",
-        judge=judge, creator_allowlist=LISTED,
+        store, SupabaseTokenVerifier(URL, ANON), "http://web.test",
+        judge=judge, creator_allowlist=LISTED, narrator=SceneNarrator(FakeLlm("not json"), store),
     )
     return JudgedClient(app, raise_server_exceptions=False)
 
@@ -348,20 +351,19 @@ def test_message_non_member_and_unsigned_store_nothing():
     assert stored_messages(table_id) == []
 
 
-def test_dm_turn_start_repeat_refuse_and_clear_on_message():
+def test_dm_turn_refuses_outsiders_and_a_message_leaves_the_turn_started():
+    # E03-REQ-28 supersedes E02-REQ-23. The full reply path is in test_reply_integration.py.
     c = make_client()
     table_id, a_tok, b_tok = table_with_two_members(c)
     outsider, _ = signed_in_token()
     assert turn_flag(table_id) is False
-    for _ in range(2):
-        r = c.post(f"/tables/{table_id}/dm-turn", headers=bearer(a_tok))
-        assert r.status_code == 200 and r.json() == {"dm_turn_started": True}
-    assert turn_flag(table_id) is True
-    assert read_as(b_tok, f"game_table?id=eq.{table_id}")[0]["dm_turn_started"] is True
     assert c.post(f"/tables/{table_id}/dm-turn", headers=bearer(outsider)).status_code == 403
     assert c.post(f"/tables/{uuid.uuid4()}/dm-turn", headers=bearer(a_tok)).status_code == 403
+    rest(SERVICE, "game_table", method="PATCH", params={"id": f"eq.{table_id}"}, json={"dm_turn_started": True})
+    assert read_as(b_tok, f"game_table?id=eq.{table_id}")[0]["dm_turn_started"] is True
     c.post(f"/tables/{table_id}/messages", json={"body": "hello"}, headers=bearer(b_tok))
-    assert turn_flag(table_id) is False
+    assert turn_flag(table_id) is True
+    rest(SERVICE, "game_table", method="PATCH", params={"id": f"eq.{table_id}"}, json={"dm_turn_started": False})
     # Refused calls change nothing.
     c.post(f"/tables/{table_id}/dm-turn", headers=bearer(outsider))
     c.post(f"/tables/{table_id}/messages", json={"body": "x"}, headers=bearer(outsider))
@@ -540,12 +542,11 @@ def test_whisper_non_member_unsigned_and_bounds():
 def test_whisper_leaves_the_dm_turn_alone_and_table_messages_still_read():
     c = make_client()
     table_id, (a, b, cc), (_, b_id, _) = three_members(c)
-    c.post(f"/tables/{table_id}/dm-turn", headers=bearer(a))
-    assert turn_flag(table_id) is True
+    rest(SERVICE, "game_table", method="PATCH", params={"id": f"eq.{table_id}"}, json={"dm_turn_started": True})
     assert whisper(c, table_id, a, "psst", [b_id]).status_code == 201
     assert turn_flag(table_id) is True
     c.post(f"/tables/{table_id}/messages", json={"body": "hello all"}, headers=bearer(a))
-    assert turn_flag(table_id) is False
+    assert turn_flag(table_id) is True
     for tok in (a, b, cc):
         assert "hello all" in [m["body"] for m in messages_seen(tok, table_id)]
     assert "psst" not in [m["body"] for m in messages_seen(cc, table_id)]
