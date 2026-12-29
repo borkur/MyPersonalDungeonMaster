@@ -39,6 +39,9 @@ class Judgment:
     usage: Usage | None
     latency_ms: int
     error: str | None = None  # an error type name only, never message text
+    model: str = ""
+    input: str = ""  # what the model received (the user prompt)
+    output: str | None = None  # the model's raw reply; None when the call failed
 
 
 class RelevanceJudge:
@@ -49,14 +52,17 @@ class RelevanceJudge:
         """Never raises: a failed call or an invalid reply is unsure. One model call at most,
         and the model sees only this message's text."""
         started = time.monotonic()
+        prompt = json.dumps({"message": text}, ensure_ascii=False)
         try:
-            reply = self._llm.complete("extractor", SYSTEM_PROMPT, json.dumps({"message": text}, ensure_ascii=False))
+            reply = self._llm.complete("extractor", SYSTEM_PROMPT, prompt)
         except Exception as exc:
             error = type(exc).__name__ + (f":{exc}" if isinstance(exc, LlmError) else "")
-            return Judgment(Verdict.UNSURE, None, int((time.monotonic() - started) * 1000), error)
+            return Judgment(Verdict.UNSURE, None, int((time.monotonic() - started) * 1000), error, input=prompt)
         verdict = parse_verdict(reply.text)
         error = "invalid_reply" if verdict is Verdict.UNSURE and not _says_unsure(reply.text) else None
-        return Judgment(verdict, reply.usage, int((time.monotonic() - started) * 1000), error)
+        return Judgment(
+            verdict, reply.usage, int((time.monotonic() - started) * 1000), error, reply.model, prompt, reply.text
+        )
 
 
 def _says_unsure(text: str) -> bool:

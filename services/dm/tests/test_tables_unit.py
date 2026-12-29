@@ -80,6 +80,8 @@ class FakeStore:
         self.released = []
         self.spend = {}  # session id -> micro-dollars
         self.fail_spend = False
+        self.decisions = []  # Decision entries, oldest first
+        self.fail_decision = False
 
     def create_table(self, name, user_id):
         if self.fail:
@@ -272,6 +274,11 @@ class FakeStore:
             raise StorageError("down")
         self.spend[session_id] = self.spend.get(session_id, 0) + micros
         return self.spend[session_id]
+
+    def record_decision(self, entry):
+        if self.fail_decision:
+            raise StorageError("down")
+        self.decisions.append(entry)
 
     def party(self, table_id):
         if self.fail:

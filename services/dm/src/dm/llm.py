@@ -24,6 +24,7 @@ class Usage:
 class LlmReply:
     text: str
     usage: Usage
+    model: str = ""  # the model id that answered
 
 
 class LlmPort(Protocol):
@@ -73,7 +74,7 @@ class ClaudeAdapter:
             raise LlmError(type(exc).__name__) from None
         if not text:
             raise LlmError(f"empty_reply:{stop}")  # says why: out of tokens, a refusal, no text block
-        return LlmReply(text, usage)
+        return LlmReply(text, usage, model)
 
 
 class FakeLlm:
@@ -88,4 +89,4 @@ class FakeLlm:
         reply = self._replies.pop(0) if len(self._replies) > 1 else self._replies[0]
         if isinstance(reply, Exception):
             raise reply
-        return LlmReply(reply, Usage(10, 5))
+        return LlmReply(reply, Usage(10, 5), f"fake-{tier}")

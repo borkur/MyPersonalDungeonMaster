@@ -633,6 +633,32 @@ function AdminScreen({ deps }: { deps: Deps }) {
               </li>
             ))}
           </ul>
+          <h3>Decisions</h3>
+          {(view.decisions ?? []).length === 0 && <p>No decisions yet.</p>}
+          <ol aria-label="Decisions" reversed>
+            {(view.decisions ?? []).map((d) => (
+              <li key={d.id}>
+                <p>
+                  {d.kind} {d.model || d.tier}: {d.outcome}
+                  {d.error && d.error !== d.outcome ? ` (${d.error})` : ''}, {d.input_tokens} in / {d.output_tokens} out,{' '}
+                  ${(d.cost_micros / 1_000_000).toFixed(4)}, {new Date(d.created_at).toLocaleString()}
+                  {d.cut ? ', cut' : ''}
+                </p>
+                {d.input !== null && (
+                  <details>
+                    <summary>Input</summary>
+                    <pre>{d.input}</pre>
+                  </details>
+                )}
+                {d.output !== null && (
+                  <details>
+                    <summary>Output</summary>
+                    <pre>{d.output}</pre>
+                  </details>
+                )}
+              </li>
+            ))}
+          </ol>
         </section>
       )}
     </main>

@@ -102,6 +102,25 @@ class EndedSession:
 
 
 @dataclass(frozen=True)
+class Decision:
+    """One admin-only log entry for a model call or a ceiling or cap stop (story 17.2)."""
+
+    table_id: UUID
+    session_id: UUID | None
+    kind: str  # scene, reply or judge
+    tier: str  # narrator or extractor
+    model: str = ""
+    input: str | None = None
+    output: str | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_micros: int = 0
+    outcome: str = "ok"  # ok, a verdict, or the cause of a stop
+    error: str | None = None
+    cut: bool = False
+
+
+@dataclass(frozen=True)
 class SessionSpend:
     """The table's open session and what its model calls have cost so far, in micro-dollars."""
 
@@ -220,6 +239,9 @@ class TableStore(Protocol):
 
     def add_spend(self, session_id: UUID, micros: int) -> int | None:
         """Add to the session's spend atomically; returns the new total."""
+
+    def record_decision(self, entry: "Decision") -> None:
+        """Store one admin-only log entry. Callers treat a failure as best effort."""
 
     def party(self, table_id: UUID) -> list[PartyEntry]: ...
 
@@ -604,6 +626,29 @@ class SupabaseTableStore:
             res = self._client.rpc("admin_table_view", {"p_table_id": str(table_id)}).execute()
             data = res.data[0] if isinstance(res.data, list) else res.data
             return dict(data) if data else None
+        except Exception as exc:
+            raise StorageError(type(exc).__name__) from None
+
+    def record_decision(self, entry: "Decision") -> None:
+        try:
+            self._client.rpc(
+                "record_decision",
+                {
+                    "p_table_id": str(entry.table_id),
+                    "p_session_id": str(entry.session_id) if entry.session_id else None,
+                    "p_kind": entry.kind,
+                    "p_tier": entry.tier,
+                    "p_model": entry.model,
+                    "p_input": entry.input,
+                    "p_output": entry.output,
+                    "p_input_tokens": entry.input_tokens,
+                    "p_output_tokens": entry.output_tokens,
+                    "p_cost_micros": entry.cost_micros,
+                    "p_outcome": entry.outcome,
+                    "p_error": entry.error,
+                    "p_cut": entry.cut,
+                },
+            ).execute()
         except Exception as exc:
             raise StorageError(type(exc).__name__) from None
 

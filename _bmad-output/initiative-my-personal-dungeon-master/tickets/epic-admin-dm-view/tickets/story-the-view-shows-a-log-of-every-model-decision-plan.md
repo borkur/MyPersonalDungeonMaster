@@ -3,14 +3,14 @@ title: 'The view shows a log of every model decision'
 type: feature
 ticket: 'story-the-view-shows-a-log-of-every-model-decision'
 created: '2026-12-29'
-status: draft
-baseline_revision: ''
+status: built
+baseline_revision: 'addf6bf735cab41d1c5e524a26bdfe22e7f342e0'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: thorough
+review_source: pinned
+lenses_ran: [quick, security]
 review_loop_iteration: 0
 context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md, _bmad-output/initiative-my-personal-dungeon-master/tickets/epic-admin-dm-view/epic-admin-dm-view.md, _bmad-output/initiative-my-personal-dungeon-master/deferred-work.md]
 ---
@@ -78,6 +78,17 @@ context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-perso
 ## Plan Change Log
 
 ## Review Triage Log
+
+Thorough review (quick and adversarial security). No member-access path, no whisper in the log, no change to replies, verdicts, spend or notices.
+
+| Verdict | Route | Finding and evidence |
+|---|---|---|
+| medium | patch | Recording ran before spend accounting and the commit, so a slow write could delay them. Now runs after both. |
+| low | patch | Building an entry (cost call) sat outside the try. Moved inside; test added. |
+| low | patch | A missing `decisions` field crashed the admin screen; an empty list had no text. Fixed, tests added. |
+| low | patch | E17-REQ-12 tests covered select and the function only. Added insert, update and delete attempts as anon and members. |
+| low | patch | Docs said the log never holds side chat, but every judged table message is logged whatever the verdict (all were posted to the whole table). Wording corrected; a private side-chat question and a whisper never enter. |
+| low | defer | Ceiling and cap stops add a row on every press or message and can push earlier entries out of the latest 100; the payload can reach several MB; failed-call entries have an empty model; entry columns are unbounded text; a NUL character in model output loses its entry. |
 
 ## Design Notes
 

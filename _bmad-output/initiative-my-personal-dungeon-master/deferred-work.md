@@ -39,3 +39,9 @@
 
 - Admin and creator email matching uses `lower()`; compare with NFKC and casefold, or reject non-ASCII emails [`services/dm/src/dm/main.py` `is_admin`, `may_create`, `config.py`].
 - The Admin link probes `GET /admin/tables` on every home load and an admin downloads the full unpaginated list; add `GET /admin/me` and paging [`apps/web/src/App.tsx` `AdminLink`].
+
+## Deferred from: story 17.2 review (2026-12-29)
+
+- Ceiling and cap stops add one log row per press or message and can push earlier entries out of the 100 the view shows; collapse repeats, and page the list [`services/dm/src/dm/decisions.py` `record_stop`, `admin_table_view`].
+- The admin response can reach several MB (100 entries of up to 30,000 characters each way); send the text only when an entry is expanded.
+- Failed-call entries carry an empty model id, entry text columns are unbounded, and a NUL character in model output makes its entry insert fail (swallowed) [`scene.py` `_generate`, `dm_decision`].

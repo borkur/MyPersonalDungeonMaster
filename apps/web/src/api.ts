@@ -152,6 +152,22 @@ export interface AdminTable {
   open_session_id: string | null
 }
 
+export interface AdminDecision {
+  id: string
+  kind: string
+  tier: string
+  model: string
+  input: string | null
+  output: string | null
+  input_tokens: number
+  output_tokens: number
+  cost_micros: number
+  outcome: string
+  error: string | null
+  cut: boolean
+  created_at: string
+}
+
 export interface AdminTableView {
   table_id: string
   name: string
@@ -160,6 +176,7 @@ export interface AdminTableView {
   talk: { speaker: string; text: string }[]
   session: { open: boolean; spend_micros?: number }
   ceiling_micros: number
+  decisions: AdminDecision[]
 }
 
 /** Every table, for the site owner. A 403 means the account is not an admin. */

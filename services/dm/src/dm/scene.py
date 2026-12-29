@@ -12,6 +12,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from uuid import UUID
 
+from dm.decisions import record_call, record_stop
 from dm.llm import LlmError, LlmPort, Usage
 from dm.spend import Limits, Pricing
 from dm.tables import DmMessage, SessionNotOpen, NpcEntry, PartyEntry, ReplyClaim, ReplyContext, TableStore
@@ -161,6 +162,10 @@ def scene_messages(scene: Scene) -> tuple[list[NpcEntry], list[DmMessage]]:
     return npcs, messages
 
 
+def _outcome(error: str | None) -> str:
+    return "ok" if error is None else "invalid_reply" if error.startswith("invalid_reply") else "error"
+
+
 class SceneNarrator:
     def __init__(
         self, llm: LlmPort, store: TableStore, pricing: Pricing | None = None, limits: Limits | None = None
@@ -172,19 +177,30 @@ class SceneNarrator:
 
     def _generate(
         self, system: str, user: str, reserved: Collection[str] = (), roster: Collection[str] = ()
-    ) -> tuple[Scene | None, Usage | None, str | None]:
-        """One model call, validated. Returns (scene, usage, error label)."""
+    ) -> tuple[Scene | None, Usage | None, str | None, str, str | None]:
+        """One model call, validated. Returns (scene, usage, error label, model id, raw output)."""
         try:
             reply = self._llm.complete("narrator", system, user)
         except Exception as exc:
-            return None, None, type(exc).__name__ + (f":{exc}" if isinstance(exc, LlmError) else "")
+            return None, None, type(exc).__name__ + (f":{exc}" if isinstance(exc, LlmError) else ""), "", None
         try:
-            return parse_scene(reply.text, reserved, roster), reply.usage, None
+            return parse_scene(reply.text, reserved, roster), reply.usage, None, reply.model, reply.text
         except InvalidScene as exc:
-            return None, reply.usage, f"invalid_reply:{exc}"
+            return None, reply.usage, f"invalid_reply:{exc}", reply.model, reply.text
 
     def _run(
         self, kind: str, table_id: UUID, session_id: UUID, prepare, system: str, commit, release=None
+    ) -> bool:
+        """Runs the turn, then writes its decision-log entries last, so logging never delays spend or the commit."""
+        pending: list = []
+        try:
+            return self._run_turn(pending, kind, table_id, session_id, prepare, system, commit, release)
+        finally:
+            for write in pending:
+                write()
+
+    def _run_turn(
+        self, pending: list, kind: str, table_id: UUID, session_id: UUID, prepare, system: str, commit, release=None
     ) -> bool:
         """Shared path: build the input, one model call with one retry, then commit the scene or,
         after two failures or any failure of the path, only the pause notice. Before each call the
@@ -208,6 +224,7 @@ class SceneNarrator:
                 if calls >= self._limits.call_cap:
                     notice = CAP_NOTICE
                     errors.append("call_cap")
+                    pending.append(lambda: record_stop(self._store, table_id, session_id, kind, "narrator", "call_cap"))
                     break
                 spend = self._store.open_session_spend(table_id)
                 if spend is None or spend.session_id != session_id:  # ended, or another session opened since
@@ -217,9 +234,18 @@ class SceneNarrator:
                 if spend.spend_micros >= self._limits.ceiling_micros:
                     notice = CEILING_NOTICE
                     errors.append("spend_ceiling")
+                    pending.append(
+                        lambda: record_stop(self._store, table_id, session_id, kind, "narrator", "spend_ceiling")
+                    )
                     break
                 calls += 1
-                scene, usage, error = self._generate(system, user, reserved, roster)
+                scene, usage, error, model, output = self._generate(system, user, reserved, roster)
+                pending.append(
+                    lambda model=model, output=output, usage=usage, error=error: record_call(
+                        self._store, self._pricing, table_id, session_id, kind, "narrator", model, user, output,
+                        usage, _outcome(error), error,
+                    )
+                )
                 if usage:
                     tokens[0] += usage.input_tokens
                     tokens[1] += usage.output_tokens

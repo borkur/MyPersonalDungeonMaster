@@ -941,6 +941,18 @@ describe('admin view (E17-REQ-07)', () => {
     talk: [{ speaker: 'Borkur', text: 'I open the door' }],
     session: { open: true, spend_micros: 20000 },
     ceiling_micros: 5000000,
+    decisions: [
+      {
+        id: 'd2', kind: 'judge', tier: 'extractor', model: 'haiku-x', input: '{"message":"hi"}', output: '{"verdict":"relevant"}',
+        input_tokens: 10, output_tokens: 5, cost_micros: 7000, outcome: 'relevant', error: null, cut: false,
+        created_at: '2026-12-29T10:00:02Z',
+      },
+      {
+        id: 'd1', kind: 'reply', tier: 'narrator', model: '', input: null, output: null,
+        input_tokens: 0, output_tokens: 0, cost_micros: 0, outcome: 'call_cap', error: 'call_cap', cut: false,
+        created_at: '2026-12-29T10:00:01Z',
+      },
+    ],
   }
 
   it('shows the Admin link to an admin only', async () => {
@@ -965,6 +977,35 @@ describe('admin view (E17-REQ-07)', () => {
     expect(within(panel).getByText('Borkur: I open the door')).toBeInTheDocument()
     expect(within(panel).getByText('Mara: gravelly')).toBeInTheDocument()
     expect(within(panel).getByText('Session open. Spend $0.02 of $5.00.')).toBeInTheDocument()
+  })
+
+  it('lists the decisions newest first with input and output expandable', async () => {
+    const deps = makeDeps({
+      listAdminTables: vi.fn().mockResolvedValue(tables),
+      getAdminTable: vi.fn().mockResolvedValue(view),
+    })
+    render(<App deps={deps} path="/admin" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Hollow Keep' }))
+    const list = await screen.findByRole('list', { name: 'Decisions' })
+    const items = within(list).getAllByRole('listitem')
+    expect(items).toHaveLength(2)
+    expect(items[0]).toHaveTextContent('judge haiku-x: relevant, 10 in / 5 out, $0.0070')
+    expect(items[0]).toHaveTextContent('{"verdict":"relevant"}')
+    expect(items[1]).toHaveTextContent('reply narrator: call_cap')
+    expect(within(items[1]).queryByText('Input')).not.toBeInTheDocument()
+  })
+
+  it('shows No decisions yet for an empty or missing list', async () => {
+    for (const decisions of [[], undefined]) {
+      const deps = makeDeps({
+        listAdminTables: vi.fn().mockResolvedValue(tables),
+        getAdminTable: vi.fn().mockResolvedValue({ ...view, decisions }),
+      })
+      const { unmount } = render(<App deps={deps} path="/admin" />)
+      await userEvent.click(await screen.findByRole('button', { name: 'Hollow Keep' }))
+      expect(await screen.findByText('No decisions yet.')).toBeInTheDocument()
+      unmount()
+    }
   })
 
   it('tells a non-admin the page is not for them', async () => {

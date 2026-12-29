@@ -17,6 +17,7 @@ from pydantic import BaseModel, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from dm.config import Settings, prices_unset
+from dm.decisions import record_call, record_stop
 from dm.llm import ClaudeAdapter
 from dm.relevance import RelevanceJudge, Verdict, question_text
 from dm.scene import SceneNarrator
@@ -454,8 +455,11 @@ def create_app(
                     "message_judge_skipped",
                     extra={"fields": {"table_id": str(msg.table_id), "reason": "spend_ceiling"}},
                 )
-                name = store.member_display_name(msg.member_id)
-                store.post_side_chat_question(msg.message_id, question_text(name, msg.body))
+                try:
+                    name = store.member_display_name(msg.member_id)
+                    store.post_side_chat_question(msg.message_id, question_text(name, msg.body))
+                finally:
+                    record_stop(store, msg.table_id, spend.session_id, "judge", "extractor", "spend_ceiling")
                 return
             j = judge.judge(msg.body)
             fields = {"table_id": str(msg.table_id), "latency_ms": j.latency_ms}
@@ -471,13 +475,19 @@ def create_app(
             if j.error:
                 fields["error"] = j.error
             log.info("message_judged", extra={"fields": {**fields, "verdict": j.verdict.value}})
-            if j.verdict is Verdict.RELEVANT:
-                store.set_message_relevance(msg.message_id, "kept")
-            elif j.verdict is Verdict.NOT_RELEVANT:
-                store.set_message_relevance(msg.message_id, "dropped")
-            else:
-                name = store.member_display_name(msg.member_id)
-                store.post_side_chat_question(msg.message_id, question_text(name, msg.body))
+            try:
+                if j.verdict is Verdict.RELEVANT:
+                    store.set_message_relevance(msg.message_id, "kept")
+                elif j.verdict is Verdict.NOT_RELEVANT:
+                    store.set_message_relevance(msg.message_id, "dropped")
+                else:
+                    name = store.member_display_name(msg.member_id)
+                    store.post_side_chat_question(msg.message_id, question_text(name, msg.body))
+            finally:
+                record_call(
+                    store, pricing, msg.table_id, spend.session_id if spend else None, "judge", "extractor",
+                    j.model, j.input, j.output, j.usage, j.verdict.value, j.error,
+                )
         except Exception as exc:
             # The message stays pending, which keeps nothing as table talk.
             log.error("judge_commit_failed", extra={"fields": {"error": type(exc).__name__}})
