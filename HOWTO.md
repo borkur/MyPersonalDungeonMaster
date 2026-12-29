@@ -40,6 +40,8 @@ Fill in `.env`:
 | `ANTHROPIC_API_KEY` | your key |
 | `EXTRACTOR_MODEL` | a model id, for example `claude-haiku-5-5` |
 | `NARRATOR_MODEL` | optional: a model id for the DM's narration, for example `claude-sonnet-5-5`. Unset: the service starts, but starting a session returns a 503 error |
+| `SESSION_SPEND_CEILING`, `TURN_CALL_CAP` | optional: dollars per session (default `5.00`) and model calls per press of the DM's turn, retries included (default `3`) |
+| `NARRATOR_INPUT_PRICE`, `NARRATOR_OUTPUT_PRICE`, `EXTRACTOR_INPUT_PRICE`, `EXTRACTOR_OUTPUT_PRICE` | optional: dollars per million tokens for each tier. Unset: cost counts as zero, so only the call cap limits spend. To check the limits by hand, set the prices and a ceiling of a few cents, play until the DM says the session reached its spending limit, then end the session as the creator |
 
 Then:
 

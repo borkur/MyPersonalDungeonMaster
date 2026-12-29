@@ -96,6 +96,20 @@ class DmMessage:
 
 
 @dataclass(frozen=True)
+class EndedSession:
+    session_id: UUID
+    ended_at: str
+
+
+@dataclass(frozen=True)
+class SessionSpend:
+    """The table's open session and what its model calls have cost so far, in micro-dollars."""
+
+    session_id: UUID
+    spend_micros: int
+
+
+@dataclass(frozen=True)
 class ReplyClaim:
     """The right to write one DM reply: the open session and the claim that finish_reply checks."""
 
@@ -197,6 +211,15 @@ class TableStore(Protocol):
     def set_character(self, table_id: UUID, user_id: str, name: str, line: str) -> Character: ...
 
     def open_session(self, table_id: UUID, user_id: str) -> OpenedSession: ...
+
+    def end_session(self, table_id: UUID, user_id: str) -> EndedSession:
+        """Close the open session and release any reply claim. Raises NotCreator, SessionNotOpen."""
+
+    def open_session_spend(self, table_id: UUID) -> SessionSpend | None:
+        """The open session and its spend; None when no session is open."""
+
+    def add_spend(self, session_id: UUID, micros: int) -> int | None:
+        """Add to the session's spend atomically; returns the new total."""
 
     def party(self, table_id: UUID) -> list[PartyEntry]: ...
 
@@ -527,6 +550,40 @@ class SupabaseTableStore:
                 raise SessionOpen() from None
             if code == "DM422":
                 raise NoCharacter() from None
+            raise StorageError(type(exc).__name__) from None
+
+    def end_session(self, table_id: UUID, user_id: str) -> EndedSession:
+        try:
+            res = self._client.rpc(
+                "end_session", {"p_table_id": str(table_id), "p_user_id": user_id}
+            ).execute()
+            row = res.data[0] if isinstance(res.data, list) else res.data
+            return EndedSession(UUID(row["session_id"]), row["ended_at"])
+        except Exception as exc:
+            code = getattr(exc, "code", None)
+            if code == "DM403":
+                raise NotCreator() from None
+            if code == "DM409":
+                raise SessionNotOpen() from None
+            raise StorageError(type(exc).__name__) from None
+
+    def open_session_spend(self, table_id: UUID) -> SessionSpend | None:
+        try:
+            res = self._client.rpc("open_session_spend", {"p_table_id": str(table_id)}).execute()
+            rows = res.data if isinstance(res.data, list) else ([res.data] if res.data else [])
+            if not rows:
+                return None
+            return SessionSpend(UUID(rows[0]["session_id"]), int(rows[0]["spend_micros"]))
+        except Exception as exc:
+            raise StorageError(type(exc).__name__) from None
+
+    def add_spend(self, session_id: UUID, micros: int) -> int | None:
+        try:
+            res = self._client.rpc(
+                "add_spend", {"p_session_id": str(session_id), "p_micros": int(micros)}
+            ).execute()
+            return None if res.data is None else int(res.data)
+        except Exception as exc:
             raise StorageError(type(exc).__name__) from None
 
     def party(self, table_id: UUID) -> list[PartyEntry]:

@@ -13,7 +13,8 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from dm.llm import LlmError, LlmPort, Usage
-from dm.tables import DmMessage, NpcEntry, PartyEntry, ReplyClaim, ReplyContext, TableStore
+from dm.spend import Limits, Pricing
+from dm.tables import DmMessage, SessionNotOpen, NpcEntry, PartyEntry, ReplyClaim, ReplyContext, TableStore
 
 log = logging.getLogger("dm")
 
@@ -22,6 +23,8 @@ VOICE_MAX = 300
 TEXT_MAX = 2000  # the message table's body limit
 NPC_MAX = 6
 PAUSE_NOTICE = "The DM pauses."
+CEILING_NOTICE = "The DM falls silent: this session has reached its spending limit."
+CAP_NOTICE = "The DM stops here: this turn has reached its limit of model calls."
 
 SYSTEM_PROMPT = """You are the Dungeon Master of a tabletop role-playing game for a small group of friends. Invent the opening scene of a new adventure for the characters you are given.
 Write vivid narration that sets the place and the mood and places every listed character in it. Introduce 1 to 6 named NPCs. Each NPC has a short voice description (how it sounds and carries itself) and speaks one line in that voice.
@@ -159,9 +162,13 @@ def scene_messages(scene: Scene) -> tuple[list[NpcEntry], list[DmMessage]]:
 
 
 class SceneNarrator:
-    def __init__(self, llm: LlmPort, store: TableStore):
+    def __init__(
+        self, llm: LlmPort, store: TableStore, pricing: Pricing | None = None, limits: Limits | None = None
+    ):
         self._llm = llm
         self._store = store
+        self._pricing = pricing or Pricing()
+        self._limits = limits or Limits()
 
     def _generate(
         self, system: str, user: str, reserved: Collection[str] = (), roster: Collection[str] = ()
@@ -176,9 +183,14 @@ class SceneNarrator:
         except InvalidScene as exc:
             return None, reply.usage, f"invalid_reply:{exc}"
 
-    def _run(self, kind: str, table_id: UUID, prepare, system: str, commit, release=None) -> bool:
+    def _run(
+        self, kind: str, table_id: UUID, session_id: UUID, prepare, system: str, commit, release=None
+    ) -> bool:
         """Shared path: build the input, one model call with one retry, then commit the scene or,
-        after two failures or any failure of the path, only the pause notice. Never raises.
+        after two failures or any failure of the path, only the pause notice. Before each call the
+        session's spend is checked against the ceiling and the turn's calls against the cap (a retry
+        counts); either stops the turn with its own notice. Each call's cost is added to the
+        session's spend. If the session has ended nothing is stored and the claim is released. Never raises.
         `prepare()` returns (user prompt, reserved names, roster names). `commit(npcs, messages, answered)`
         stores atomically. `release()` runs when nothing at all could be stored. Returns whether a scene was committed."""
         started = time.monotonic()
@@ -186,13 +198,41 @@ class SceneNarrator:
         errors: list[str] = []
         tokens = [0, 0]
         stored = 0
+        calls = 0
+        cost = 0
+        notice = PAUSE_NOTICE
+        ended = False
         try:
             user, reserved, roster = prepare()
             for _ in range(2):
+                if calls >= self._limits.call_cap:
+                    notice = CAP_NOTICE
+                    errors.append("call_cap")
+                    break
+                spend = self._store.open_session_spend(table_id)
+                if spend is None or spend.session_id != session_id:  # ended, or another session opened since
+                    ended = True
+                    errors.append("session_ended")
+                    break
+                if spend.spend_micros >= self._limits.ceiling_micros:
+                    notice = CEILING_NOTICE
+                    errors.append("spend_ceiling")
+                    break
+                calls += 1
                 scene, usage, error = self._generate(system, user, reserved, roster)
                 if usage:
                     tokens[0] += usage.input_tokens
                     tokens[1] += usage.output_tokens
+                    micros = self._pricing.cost_micros("narrator", usage)
+                    if micros:
+                        cost += micros
+                        try:
+                            self._store.add_spend(session_id, micros)
+                        except Exception as exc:
+                            log.error(
+                                f"{kind}_spend_failed",
+                                extra={"fields": {"table_id": str(table_id), "error": type(exc).__name__}},
+                            )
                 if scene:
                     break
                 errors.append(error or "unknown")
@@ -202,14 +242,19 @@ class SceneNarrator:
         except Exception as exc:
             scene = None
             errors.append("failed:" + type(exc).__name__)
+            ended = ended or isinstance(exc, SessionNotOpen)
         if scene is None:
             try:
-                stored = commit([], [DmMessage(PAUSE_NOTICE)], False)
+                if ended:
+                    raise SessionNotOpen()
+                stored = commit([], [DmMessage(notice)], False)
             except Exception as exc:
-                log.error(
-                    f"{kind}_failed",
-                    extra={"fields": {"table_id": str(table_id), "error": type(exc).__name__, "errors": errors}},
-                )
+                fields = {"table_id": str(table_id), "error": type(exc).__name__, "errors": errors}
+                ended = ended or isinstance(exc, SessionNotOpen)
+                if ended:  # expected: the session ended while this turn was being written
+                    log.info(f"{kind}_session_ended", extra={"fields": fields})
+                else:
+                    log.error(f"{kind}_failed", extra={"fields": fields})
                 if release is not None:
                     try:
                         released = release()
@@ -225,7 +270,8 @@ class SceneNarrator:
         fields = {
             "table_id": str(table_id),
             "latency_ms": int((time.monotonic() - started) * 1000),
-            "calls": len(errors) + (1 if scene else 0),
+            "calls": calls,
+            "cost_micros": cost,
             "messages": stored,
             "npcs": len(scene.npcs) if scene else 0,
             "input_tokens": tokens[0],
@@ -246,6 +292,7 @@ class SceneNarrator:
         return self._run(
             "scene",
             table_id,
+            session_id,
             prepare,
             SYSTEM_PROMPT,
             lambda npcs, messages, answered: self._store.commit_scene(session_id, npcs, messages),
@@ -264,6 +311,7 @@ class SceneNarrator:
         return self._run(
             "reply",
             table_id,
+            claim.session_id,
             prepare,
             REPLY_PROMPT,
             lambda npcs, messages, answered: self._store.finish_reply(claim, npcs, messages, answered),

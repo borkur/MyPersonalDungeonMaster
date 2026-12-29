@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { ApiError, NetworkError, createTable, getJoinLink, getJoinTarget, joinTable, revokeJoinLink, setCharacter, setTableClosed, startSession } from './api'
+import { ApiError, NetworkError, createTable, endSession, getJoinLink, getJoinTarget, joinTable, revokeJoinLink, setCharacter, setTableClosed, startSession } from './api'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -120,5 +120,15 @@ describe('character and session calls', () => {
     expect(put[1].headers.Authorization).toBe('Bearer tok')
     expect(post[0]).toMatch(/\/tables\/t%201\/session$/)
     expect(post[1].method).toBe('POST')
+  })
+
+  it('POSTs the end of a session with the bearer token', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) })
+    vi.stubGlobal('fetch', fetchMock)
+    await endSession('t 1', 'tok')
+    const [post] = fetchMock.mock.calls
+    expect(post[0]).toMatch(/\/tables\/t%201\/session\/end$/)
+    expect(post[1].method).toBe('POST')
+    expect(post[1].headers.Authorization).toBe('Bearer tok')
   })
 })

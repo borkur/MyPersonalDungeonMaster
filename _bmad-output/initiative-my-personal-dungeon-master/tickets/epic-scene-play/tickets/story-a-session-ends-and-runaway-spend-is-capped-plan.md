@@ -3,14 +3,14 @@ title: 'A session ends and runaway spend is capped'
 type: feature
 ticket: 'story-a-session-ends-and-runaway-spend-is-capped'
 created: '2026-12-29'
-status: draft
-baseline_revision: ''
+status: built
+baseline_revision: '7c3cec0427d6d2750a34a3c770bdb18f022d864c'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: thorough
+review_source: pinned
+lenses_ran: [quick, adversarial]
 review_loop_iteration: 0
 context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md, _bmad-output/initiative-my-personal-dungeon-master/tickets/epic-scene-play/epic-scene-play.md, _bmad-output/initiative-my-personal-dungeon-master/deferred-work.md]
 ---
@@ -78,6 +78,18 @@ context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-perso
 ## Plan Change Log
 
 ## Review Triage Log
+
+Thorough review (general and adversarial). No requirement unmet; no frozen-world breach found.
+
+| Verdict | Route | Finding and evidence |
+|---|---|---|
+| medium | patch | A worker still running after its session ended and a new one opened checked the new session's ceiling and charged the old one. Fixed: a different open session counts as ended. |
+| medium | patch | `end_session` locked table then session while `finish_reply` locks session then table: deadlock risk. Fixed: it locks the session row only. |
+| low | patch | An expected session end logged at error level. Now info (`scene_session_ended`, `reply_session_ended`). |
+| high | defer | Prices unset is the default, so cost counts zero and only the per-press call cap limits spend; nothing limits repeated presses. Decision for the owner: set prices on Cloud Run before public release. |
+| medium | defer | Judge calls with no open session are unmetered; ending and reopening a session gives a fresh spend count and ceiling. Per the plan's assumptions. |
+| low | defer | Cost of billed calls that raised (timeout, empty reply) is not counted, so spend is a lower bound. |
+| low | defer | Ceiling and cap notices repeat on every press; concurrent workers can overshoot the ceiling by several calls; a spend-lookup failure in the judge leaves the message pending; `spend_micros` is member-readable; a zero ceiling or cap blocks everything including the opening scene; no confirmation before End session. |
 
 ## Design Notes
 

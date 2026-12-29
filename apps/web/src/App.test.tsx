@@ -40,6 +40,7 @@ function makeDeps(over: Partial<Deps> = {}): Deps {
     hasOpenSession: vi.fn().mockResolvedValue(false),
     setCharacter: vi.fn().mockResolvedValue(undefined),
     startSession: vi.fn().mockResolvedValue(undefined),
+    endSession: vi.fn().mockResolvedValue(undefined),
     getTable: vi.fn().mockResolvedValue({ name: "Dragon's Rest", dm_turn_started: false, created_by: 'someone' }),
     subscribeTable: vi.fn().mockReturnValue(() => {}),
     ...over,
@@ -860,6 +861,44 @@ describe('characters, sessions and the opening scene', () => {
     render(<App deps={makeDeps({ ...asTable('me'), hasOpenSession: vi.fn().mockResolvedValue(true) })} path="/" />)
     await screen.findByRole('list', { name: 'Characters' })
     expect(screen.queryByRole('button', { name: 'Start session' })).not.toBeInTheDocument()
+  })
+
+  it('E03-REQ-13 shows the end control to the creator only, while a session is open', async () => {
+    const open = { hasOpenSession: vi.fn().mockResolvedValue(true) }
+    const creator = makeDeps({ ...asTable('me'), ...open })
+    const { unmount } = render(<App deps={creator} path="/" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'End session' }))
+    expect(creator.endSession).toHaveBeenCalledWith('t1')
+    unmount()
+    const { unmount: again } = render(<App deps={makeDeps({ ...asTable('someone'), ...open })} path="/" />)
+    await screen.findByRole('list', { name: 'Characters' })
+    expect(screen.queryByRole('button', { name: 'End session' })).not.toBeInTheDocument()
+    again()
+    render(<App deps={makeDeps(asTable('me'))} path="/" />)
+    await screen.findByRole('list', { name: 'Characters' })
+    expect(screen.queryByRole('button', { name: 'End session' })).not.toBeInTheDocument()
+  })
+
+  it('shows an end error', async () => {
+    const deps = makeDeps({
+      ...asTable('me'),
+      hasOpenSession: vi.fn().mockResolvedValue(true),
+      endSession: vi.fn().mockRejectedValue(new ApiError(409, 'no_session', 'No session is open at this table.')),
+    })
+    render(<App deps={deps} path="/" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'End session' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No session is open')
+  })
+
+  it('E03-REQ-34 shows a DM spend notice to everyone like any DM message', async () => {
+    const deps = makeDeps({
+      ...asTable('someone'),
+      listMessages: vi.fn().mockResolvedValue([
+        { id: 'n', body: 'The DM falls silent: this session has reached its spending limit.', sender: '', npcName: null, fromDm: true, dropped: false },
+      ]),
+    })
+    render(<App deps={deps} path="/" />)
+    expect(await screen.findByText(/spending limit/)).toBeInTheDocument()
   })
 
   it('shows a start error such as no character', async () => {

@@ -8,6 +8,8 @@ from judging import JudgedClient
 
 from dm.main import create_app, web_origin
 from dm.tables import (
+    EndedSession,
+    SessionSpend,
     AlreadyAnswered,
     Answered,
     AuthError,
@@ -76,6 +78,8 @@ class FakeStore:
         self.replied = set()  # message ids a reply has answered
         self.claim_ids = {}  # session id -> message ids the claim's input carried
         self.released = []
+        self.spend = {}  # session id -> micro-dollars
+        self.fail_spend = False
 
     def create_table(self, name, user_id):
         if self.fail:
@@ -216,6 +220,33 @@ class FakeStore:
         self.sessions[sid] = {"table": table_id, "open": True}
         self.calls.append(("open_session", table_id, user_id))
         return OpenedSession(sid, table_id, "2026-12-19T00:00:00+00:00")
+
+    def end_session(self, table_id, user_id):
+        if self.fail:
+            raise StorageError("down")
+        if self.creators.get(table_id) != user_id:
+            raise NotCreator()
+        sid = self._open_session_of(table_id)
+        if sid is None:
+            raise SessionNotOpen()
+        self.sessions[sid]["open"] = False
+        self.claims.pop(sid, None)
+        self.claim_ids.pop(sid, None)
+        self.turn_started.discard(table_id)
+        self.calls.append(("end_session", table_id, user_id))
+        return EndedSession(sid, "2026-12-21T00:00:00+00:00")
+
+    def open_session_spend(self, table_id):
+        if self.fail_spend:
+            raise StorageError("down")
+        sid = self._open_session_of(table_id)
+        return None if sid is None else SessionSpend(sid, self.spend.get(sid, 0))
+
+    def add_spend(self, session_id, micros):
+        if self.fail_spend:
+            raise StorageError("down")
+        self.spend[session_id] = self.spend.get(session_id, 0) + micros
+        return self.spend[session_id]
 
     def party(self, table_id):
         if self.fail:

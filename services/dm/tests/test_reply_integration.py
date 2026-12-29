@@ -323,7 +323,7 @@ def test_talk_is_capped_at_fifty_messages_oldest_first():
 
 def test_talk_is_capped_at_twenty_thousand_characters_and_only_those_are_marked_answered():
     c, llm, store, table_id, a, _ = opened(json.dumps(REPLY))
-    ids = [say(c, table_id, a, f"{i}" + "x" * 1999, None) for i in range(12)]  # 12 x 2000 = 24,000
+    ids = [say(c, table_id, a, str(i).ljust(2000, "x"), None) for i in range(12)]  # 12 x 2000 = 24,000
     claim = claim_for(store, table_id, a)
     talk = store.reply_context(claim, uuid.UUID(table_id)).talk
     assert len(talk) == 10 and sum(len(t["text"]) for t in talk) == 20000

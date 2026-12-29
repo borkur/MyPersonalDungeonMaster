@@ -27,3 +27,10 @@
 - The roster and character lists in the model input have no size cap, so a very long session eventually exceeds the model's context and fails into the pause notice [`reply_context`].
 - A DM's-turn press with nothing unanswered (for example while all recent talk is still being judged) still calls the model and posts a reply to nothing; decide the behavior (skip, or let the DM advance the scene) and count the spend with story 3.3 [services/dm/src/dm/main.py `dm-turn`, `reply_context`].
 - A backlog over 50 messages, or over 20,000 characters, is answered one chunk per press and the DM is not told more is waiting [`reply_context`].
+
+## Deferred from: story 3.3 review (2026-12-29)
+
+- With the per-million-token prices unset (the default) cost counts zero and the ceiling never fires; only the per-press call cap limits spend, and nothing limits repeated presses. Set the prices on Cloud Run, and consider a per-session call count as a second ceiling [`config.py`, `spend.py`].
+- Judge calls with no open session are not counted; ending and reopening a session resets spend and the ceiling [`main.py` `_judge_message`].
+- Billed calls that raised (timeout, empty reply) add no cost, so spend is a lower bound; carry usage on `LlmError` [`llm.py`, `scene.py`].
+- Ceiling and cap notices can repeat on every press; concurrent workers can overshoot the ceiling by several calls; a failing spend lookup leaves a judged message pending; `spend_micros` is readable by members and each increment is a realtime event; a ceiling or cap of zero blocks the opening scene too; End session has no confirmation.

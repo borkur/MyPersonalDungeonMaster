@@ -2,6 +2,9 @@
 
 import os
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+
+from dm.spend import DEFAULT_CALL_CAP, DEFAULT_CEILING_MICROS, Limits, Pricing
 
 
 class ConfigError(RuntimeError):
@@ -22,6 +25,9 @@ class Settings:
     creator_allowlist: tuple[str, ...] = ()
     # Model id for the narrator tier. Optional; empty means no session can start.
     narrator_model: str = ""
+    # Cost of model calls and the limits on it. Optional; unset prices count cost as zero.
+    pricing: Pricing = Pricing()
+    limits: Limits = Limits()
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -52,4 +58,47 @@ class Settings:
             cors_origins=extra,
             creator_allowlist=allow,
             narrator_model=os.environ.get("NARRATOR_MODEL", "").strip(),
+            pricing=_pricing(),
+            limits=_limits(),
         )
+
+
+def _decimal(name: str) -> Decimal | None:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return None
+    try:
+        value = Decimal(raw)
+    except InvalidOperation:
+        raise ConfigError(f"{name} is not a number") from None
+    if not value.is_finite() or value < 0:
+        raise ConfigError(f"{name} must be zero or more")
+    return value
+
+
+def prices_unset() -> bool:
+    names = ("NARRATOR_INPUT_PRICE", "NARRATOR_OUTPUT_PRICE", "EXTRACTOR_INPUT_PRICE", "EXTRACTOR_OUTPUT_PRICE")
+    return any(_decimal(n) is None for n in names)
+
+
+def _pricing() -> Pricing:
+    def price(name: str) -> Decimal:
+        return _decimal(name) or Decimal(0)
+
+    return Pricing(
+        narrator=(price("NARRATOR_INPUT_PRICE"), price("NARRATOR_OUTPUT_PRICE")),
+        extractor=(price("EXTRACTOR_INPUT_PRICE"), price("EXTRACTOR_OUTPUT_PRICE")),
+    )
+
+
+def _limits() -> Limits:
+    ceiling = _decimal("SESSION_SPEND_CEILING")
+    raw_cap = os.environ.get("TURN_CALL_CAP", "").strip()
+    try:
+        cap = int(raw_cap) if raw_cap else DEFAULT_CALL_CAP
+    except ValueError:
+        raise ConfigError("TURN_CALL_CAP is not a whole number") from None
+    if cap < 0:
+        raise ConfigError("TURN_CALL_CAP must be zero or more")
+    micros = DEFAULT_CEILING_MICROS if ceiling is None else int(ceiling * 1_000_000)
+    return Limits(micros, cap)

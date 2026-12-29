@@ -16,10 +16,11 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from dm.config import Settings
+from dm.config import Settings, prices_unset
 from dm.llm import ClaudeAdapter
 from dm.relevance import RelevanceJudge, Verdict, question_text
 from dm.scene import SceneNarrator
+from dm.spend import Limits, Pricing
 from dm.tables import (
     AlreadyAnswered,
     AuthError,
@@ -187,9 +188,12 @@ def create_app(
     judge: RelevanceJudge | None = None,
     creator_allowlist: Collection[str] | None = None,
     narrator: SceneNarrator | None = None,
+    pricing: Pricing | None = None,
+    limits: Limits | None = None,
 ) -> FastAPI:
     """`judge` None means shared messages are not judged and stay pending (nothing is kept).
-    `narrator` None means no session can start (503)."""
+    `narrator` None means no session can start (503). `pricing` and `limits` default to free calls
+    and the default ceiling and call cap; with no `narrator` given from settings they come from them."""
     if store is None or verifier is None or public_base_url is None:
         settings = Settings.from_env()
         if creator_allowlist is None:
@@ -203,12 +207,19 @@ def create_app(
             tier_max_tokens={"narrator": 4096},
             tier_timeouts={"narrator": 90.0},
         )
+        pricing = pricing or settings.pricing
+        limits = limits or settings.limits
+        if prices_unset():
+            log.warning(
+                "model_prices_unset",
+                extra={"fields": {"effect": "cost counts as zero, so only the turn call cap limits spend"}},
+            )
         judge = judge or RelevanceJudge(adapter)
         store = store or SupabaseTableStore(
             settings.supabase_url, settings.supabase_service_role_key
         )
         if narrator is None and settings.narrator_model:
-            narrator = SceneNarrator(adapter, store)
+            narrator = SceneNarrator(adapter, store, pricing, limits)
         if narrator is None:
             log.warning("narrator_model_unset", extra={"fields": {"effect": "sessions cannot start"}})
         verifier = verifier or SupabaseTokenVerifier(
@@ -216,6 +227,9 @@ def create_app(
         )
         public_base_url = public_base_url or settings.public_base_url
         extra_origins = extra_origins or settings.cors_origins
+
+    pricing = pricing or Pricing()
+    limits = limits or Limits()
 
     # Unset means no one may create a table (fail closed). Compared ignoring case.
     allowlist = creator_allowlist if creator_allowlist is not None else ()
@@ -405,10 +419,27 @@ def create_app(
     def _judge_message(msg) -> None:
         """Runs after the 201. Judges once, then commits: kept, dropped, or asked (INV-6, INV-10)."""
         try:
+            spend = store.open_session_spend(msg.table_id)
+            if spend is not None and spend.spend_micros >= limits.ceiling_micros:
+                # E03-REQ-33: no model call at the ceiling; the speaker is asked instead.
+                log.info(
+                    "message_judge_skipped",
+                    extra={"fields": {"table_id": str(msg.table_id), "reason": "spend_ceiling"}},
+                )
+                name = store.member_display_name(msg.member_id)
+                store.post_side_chat_question(msg.message_id, question_text(name, msg.body))
+                return
             j = judge.judge(msg.body)
             fields = {"table_id": str(msg.table_id), "latency_ms": j.latency_ms}
             if j.usage:
                 fields.update(input_tokens=j.usage.input_tokens, output_tokens=j.usage.output_tokens)
+                micros = pricing.cost_micros("extractor", j.usage)
+                fields["cost_micros"] = micros
+                if spend is not None and micros:
+                    try:
+                        store.add_spend(spend.session_id, micros)
+                    except Exception as exc:
+                        log.error("judge_spend_failed", extra={"fields": {"error": type(exc).__name__}})
             if j.error:
                 fields["error"] = j.error
             log.info("message_judged", extra={"fields": {**fields, "verdict": j.verdict.value}})
@@ -520,6 +551,19 @@ def create_app(
                     "opened_at": opened.opened_at,
                 },
             )
+
+        return _creator_action(table_id, request, act)
+
+    @app.post("/tables/{table_id}/session/end")
+    def end_session(table_id: str, request: Request):
+        def act(parsed_id: UUID, user_id: str):
+            ended = store.end_session(parsed_id, user_id)
+            log.info("session_ended", extra={"fields": {"table_id": str(parsed_id)}})
+            return {
+                "session_id": str(ended.session_id),
+                "table_id": str(parsed_id),
+                "ended_at": ended.ended_at,
+            }
 
         return _creator_action(table_id, request, act)
 

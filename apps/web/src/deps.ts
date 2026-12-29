@@ -30,6 +30,7 @@ export interface Deps {
   hasOpenSession(tableId: string): Promise<boolean>
   setCharacter(tableId: string, name: string, line: string): Promise<void>
   startSession(tableId: string): Promise<void>
+  endSession(tableId: string): Promise<void>
   getTable(tableId: string): Promise<session.TableInfo>
   subscribeTable(tableId: string, onChange: () => void): () => void
 }
@@ -67,6 +68,7 @@ export const liveDeps: Deps = {
     await api.setCharacter(id, name, line, await session.getAccessToken())
   },
   startSession: async (id) => api.startSession(id, await session.getAccessToken()),
+  endSession: async (id) => api.endSession(id, await session.getAccessToken()),
   getTable: session.getTable,
   subscribeTable: session.subscribeTable,
 }

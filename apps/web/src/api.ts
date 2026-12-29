@@ -139,3 +139,7 @@ export function setCharacter(tableId: string, name: string, line: string, token:
 export function startSession(tableId: string, token: string): Promise<void> {
   return request<void>(`/tables/${encodeURIComponent(tableId)}/session`, token, {})
 }
+
+export function endSession(tableId: string, token: string): Promise<void> {
+  return request<void>(`/tables/${encodeURIComponent(tableId)}/session/end`, token, {})
+}

@@ -204,6 +204,19 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
     }
   }
 
+  async function endSession() {
+    setActionError(null)
+    setBusy(true)
+    try {
+      await deps.endSession(tableId)
+      await reload.current()
+    } catch (err) {
+      setActionError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function dmTurn() {
     setActionError(null)
     try {
@@ -277,6 +290,11 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
       {data.createdBy === me && !data.sessionOpen && (
         <button type="button" disabled={busy} onClick={() => void startSession()}>
           Start session
+        </button>
+      )}
+      {data.createdBy === me && data.sessionOpen && (
+        <button type="button" disabled={busy} onClick={() => void endSession()}>
+          End session
         </button>
       )}
       {data.sessionOpen && <p role="status">A session is open.</p>}
