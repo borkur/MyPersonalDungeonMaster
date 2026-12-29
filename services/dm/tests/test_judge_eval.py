@@ -128,3 +128,196 @@ def test_failures_are_left_out_of_latency_and_unset_prices_are_flagged():
     assert r["latency_samples"] == 2 and r["latency_median_ms"] == 20.0 and r["latency_p95_ms"] == 30.0
     report = format_report(r)
     assert "Cost: not meaningful, extractor prices unset" in report and "$0.000000" not in report
+
+
+# ---- Story 18.2: candidates, comparison, Jev, scores ----
+
+from dm import judge_candidates as jc  # noqa: E402
+from dm.judge_candidates import ContextJudge, CurrentJudge, JevAnswer, JevError, JevJudge, SamplesJudge  # noqa: E402
+from dm.judge_eval import ERROR_WEIGHTS, error_cost, format_comparison, run_candidate  # noqa: E402
+
+G, O, U = (json.dumps({"verdict": v}) for v in ("relevant", "not_relevant", "unsure"))
+ITEMS = [Item("a", "game", context=("c1", "c2", "c3", "c4")), Item("b", "off-topic"), Item("c", "game"),
+         Item("d", "unsure")]
+
+
+def test_candidates_run_on_the_same_messages_in_order():  # E18-REQ-11
+    llms = {"cur": FakeLlm(G, O, G, U), "ctx": FakeLlm(G, O, G, U), "big": FakeLlm(G, G, O, U)}
+    cands = {"cur": CurrentJudge(llms["cur"]), "ctx": ContextJudge(llms["ctx"]), "big": CurrentJudge(llms["big"])}
+    results = {n: score(run_candidate(c, ITEMS)) for n, c in cands.items()}
+    for n in ("cur", "ctx", "big"):
+        assert [json.loads(call[2])["message"] for call in llms[n].calls] == ["a", "b", "c", "d"]
+    assert results["cur"]["error_cost"] == 0 and results["big"]["error_cost"] == 1 + 3
+    assert results["cur"]["total"] == 4
+
+
+def test_context_judge_sends_the_last_three_as_quoted_data_and_none_without():
+    llm = FakeLlm(G)
+    ContextJudge(llm).judge(ITEMS[0])
+    ContextJudge(llm).judge(ITEMS[1])
+    first, second = (json.loads(c[2]) for c in llm.calls)
+    assert first == {"context": ["c2", "c3", "c4"], "message": "a"}
+    assert second == {"context": [], "message": "b"}
+    assert llm.calls[0][1] == jc.CONTEXT_PROMPT and llm.calls[0][1] != relevance.SYSTEM_PROMPT
+
+
+def test_three_samples_disagreement_is_unsure_and_usage_is_summed():
+    agree = SamplesJudge(FakeLlm(G)).judge(ITEMS[0])
+    assert agree.verdict is Verdict.RELEVANT and agree.usage == Usage(30, 15) and agree.error is None
+    llm = FakeLlm(G, G, O)
+    split = SamplesJudge(llm).judge(ITEMS[0])
+    assert split.verdict is Verdict.UNSURE and split.error is None and len(llm.calls) == 3
+    broken = SamplesJudge(FakeLlm(G, RuntimeError("x"), G)).judge(ITEMS[0])
+    assert broken.verdict is Verdict.UNSURE and broken.error.startswith("RuntimeError")
+    r = score(run_candidate(SamplesJudge(FakeLlm(G, G, O)), [ITEMS[2]]))
+    assert r["asked"]["successes"] == 1 and r["failures"] == 0
+
+
+def test_failed_candidate_calls_count_unsure_and_are_reported():  # E18-REQ-11
+    r = score(run_candidate(ContextJudge(FakeLlm(RuntimeError("SECRET"))), ITEMS[:2]))
+    assert r["failures"] == 2 and r["asked"]["successes"] == 2
+    j = ContextJudge(FakeLlm(RuntimeError("SECRET"))).judge(ITEMS[0])
+    assert "SECRET" not in (j.error or "")
+
+
+class ScriptedJev:
+    def __init__(self, *answers):
+        self.answers, self.calls = list(answers), []
+
+    def classify(self, text):
+        self.calls.append(text)
+        a = self.answers.pop(0)
+        if isinstance(a, Exception):
+            raise a
+        return a
+
+
+def test_jev_skipped_without_key_and_included_with_a_scripted_client(monkeypatch, capsys, tmp_path):  # E18-REQ-12
+    f = tmp_path / "l.jsonl"
+    f.write_text('{"text": "hi", "label": "game"}\n{"text": "pizza", "label": "off-topic"}\n')
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    monkeypatch.setenv("EXTRACTOR_MODEL", "m")
+    monkeypatch.delenv("NARRATOR_MODEL", raising=False)
+    monkeypatch.delenv("JEV_API_KEY", raising=False)
+    monkeypatch.setattr(jc.ProbingClaude, "complete", lambda self, tier, system, user: jc.LlmReply(G, Usage(1, 1), "m"))
+    assert judge_eval.main([str(f), "--candidates", "current,jev"]) == 0
+    out = capsys.readouterr().out
+    assert "Skipped jev: JEV_API_KEY is not set" in out and "current" in out
+    jev = ScriptedJev(JevAnswer("game", {"game": 0.9, "off-topic": 0.1, "unsure": 0.0}), JevError("http_500"))
+    assert judge_eval.main([str(f), "--candidates", "jev"], jev_client=jev) == 0
+    out = capsys.readouterr().out
+    assert "jev" in out and "Skipped jev" not in out and "not verified" in out
+    assert "returned per-label scores for 1 of 2" in out and jev.calls == ["hi", "pizza"]
+    r = score(run_candidate(JevJudge(ScriptedJev(JevError("http_500"))), ITEMS[:1]), tier=None)
+    assert r["failures"] == 1 and r["asked"]["successes"] == 1
+
+
+def test_jev_unknown_choice_is_invalid_and_http_client_parses_nested_answers():
+    j = JevJudge(ScriptedJev(JevAnswer("maybe", {}))).judge(ITEMS[0])
+    assert j.verdict is Verdict.UNSURE and j.error == "invalid_reply"
+    found = jc._find_choice({"answers": [{"relevance": {"choice": "unsure", "probabilities": {"unsure": 1}}}]})
+    assert found == JevAnswer("unsure", {"unsure": 1.0}) and jc._find_choice({"x": 1}) is None
+
+
+def test_comparison_table_weighs_wrong_dropped_highest():  # E18-REQ-13
+    items = [Item("a", "game"), Item("b", "off-topic"), Item("c", "game"), Item("d", "unsure")]
+    dropper = score(run_candidate(CurrentJudge(FakeLlm(O, O, G, U)), items))  # wrong dropped on a
+    keeper = score(run_candidate(CurrentJudge(FakeLlm(G, G, G, G)), items))  # wrong kept on b
+    asker = score(run_candidate(CurrentJudge(FakeLlm(U, O, U, U)), items))  # two wrong unsure
+    assert (dropper["error_cost"], keeper["error_cost"], asker["error_cost"]) == (3.0, 1.0, 1.0)
+    assert ERROR_WEIGHTS == {"dropped": 3.0, "kept": 1.0, "unsure": 0.5}
+    assert error_cost(run_candidate(CurrentJudge(FakeLlm(O)), [items[0]]), {"dropped": 7, "kept": 1, "unsure": 0}) == 7
+    table = format_comparison({"cur": dropper, "keep": keeper, "ask": asker})
+    lines = table.splitlines()
+    assert "error cost" in lines[2] and sum(1 for ln in lines if ln.startswith(("cur", "keep", "ask"))) == 3
+    assert "x3" in table and lines[-3].rstrip().endswith("3")
+
+
+def test_scores_recorded_and_logprob_statement_matches_response():  # E18-REQ-14
+    j = JevJudge(ScriptedJev(JevAnswer("game", {"game": 0.8, "off-topic": 0.2}))).judge(ITEMS[0])
+    assert j.scores == {"game": 0.8, "off-topic": 0.2}
+    assert score(run_candidate(CurrentJudge(FakeLlm(G)), ITEMS[:1]))["scored"] == 0
+    assert jc.has_logprobs({"content": [{"logprobs": []}]}) and not jc.has_logprobs({"content": [{"text": "logprobs"}]})
+
+    class Block:
+        type, text = "text", G
+
+    class Res:
+        content, stop_reason = [Block()], "end_turn"
+        usage = type("U", (), {"input_tokens": 1, "output_tokens": 1})()
+
+        def __init__(self, extra):
+            self.extra = extra
+
+        def model_dump(self):
+            return {"content": [], **self.extra}
+
+    class Client:
+        def __init__(self, extra):
+            self.messages = type("M", (), {"create": lambda s, **kw: Res(extra)})()
+
+    plain = jc.ProbingClaude("k", {"extractor": "m"})
+    assert "not determined" in plain.logprob_statement("m")
+    plain._client = Client({})
+    assert plain.complete("extractor", "s", "u").text == G
+    assert "do not carry them (checked 1" in plain.logprob_statement("m")
+    rich = jc.ProbingClaude("k", {"extractor": "m"})
+    rich._client = Client({"logprobs": [0.1]})
+    rich.complete("extractor", "s", "u")
+    assert "carried them (1 of 1)" in rich.logprob_statement("m")
+
+
+def test_decision_record_template_says_undecided():  # E18-REQ-15
+    text = (pathlib.Path(__file__).parents[3] / "docs" / "decisions" / "adr-relevance-judge-choice.md").read_text()
+    assert "undecided" in text.lower() and "3" in text and "current judge" in text.lower()
+
+
+def test_dm_service_judge_and_settings_unchanged():  # E18-REQ-16
+    root = pathlib.Path(__file__).parents[1] / "src" / "dm"
+    for path in root.glob("*.py"):
+        if path.name in ("judge_eval.py", "judge_candidates.py"):
+            continue
+        text = path.read_text()
+        assert "judge_candidates" not in text and "judge_eval" not in text and "JEV_API_KEY" not in text
+    # Pinned on purpose: update this literal deliberately when the live prompt is changed.
+    assert prompt_version(relevance.SYSTEM_PROMPT) == "86f202cc9181"
+
+
+def test_each_candidate_reports_the_prompt_it_used(monkeypatch, capsys, tmp_path):
+    ctx = ContextJudge(FakeLlm(G)).judge(ITEMS[1])
+    assert ctx.prompt_version == prompt_version(jc.CONTEXT_PROMPT) != relevance.PROMPT_VERSION
+    assert CurrentJudge(FakeLlm(G)).judge(ITEMS[1]).prompt_version == relevance.PROMPT_VERSION
+    assert JevJudge(ScriptedJev(JevAnswer("game", {}))).judge(ITEMS[1]).prompt_version == "n/a"
+    f = tmp_path / "l.jsonl"
+    f.write_text('{"text": "hi", "label": "game"}\n')
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    monkeypatch.setenv("EXTRACTOR_MODEL", "m")
+    monkeypatch.setattr(jc.ProbingClaude, "complete", lambda self, tier, system, user: jc.LlmReply(G, Usage(1, 1), "m"))
+    jev = ScriptedJev(JevAnswer("game", {"game": 0.8, "off-topic": 0.1}), JevAnswer("game", {"game": 0.6}))
+    assert judge_eval.main([str(f), "--candidates", "context,jev"], jev_client=jev) == 0
+    out = capsys.readouterr().out
+    assert f"prompt version {prompt_version(jc.CONTEXT_PROMPT)}" in out and "prompt version n/a" in out
+    assert out.index("sent to Jev's service") < out.index("[context]")  # the warning comes before any call
+
+
+def test_score_means_per_label():
+    j = [JevJudge(ScriptedJev(JevAnswer("game", {"game": 0.8, "off-topic": 0.2}),
+                              JevAnswer("game", {"game": 0.6}), JevError("x")))]
+    r = score(run_candidate(j[0], ITEMS[:3]), tier=None)
+    assert r["scored"] == 2 and r["score_means"]["game"] == pytest.approx(0.7)
+    assert r["score_means"]["off-topic"] == pytest.approx(0.2) and r["score_means"]["unsure"] is None
+
+
+def test_duplicate_candidates_are_rejected(capsys, tmp_path):
+    f = tmp_path / "l.jsonl"
+    f.write_text('{"text": "hi", "label": "game"}\n')
+    assert judge_eval.main([str(f), "--candidates", "current,current"]) == 2
+    assert "more than once" in capsys.readouterr().err
+
+
+def test_context_field_is_validated_and_starter_has_context():
+    assert parse_labelled('{"text": "a", "label": "game", "context": ["x"]}')[0].context == ("x",)
+    with pytest.raises(ValueError) as e:
+        parse_labelled('{"text": "a", "label": "game", "context": "SECRET"}')
+    assert "SECRET" not in str(e.value)
+    assert any(i.context for i in parse_labelled(STARTER.read_text(encoding="utf-8")))

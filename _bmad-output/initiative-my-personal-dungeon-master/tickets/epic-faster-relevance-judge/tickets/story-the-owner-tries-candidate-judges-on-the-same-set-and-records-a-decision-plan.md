@@ -3,14 +3,14 @@ title: 'The owner tries candidate judges on the same set and records a decision'
 type: feature
 ticket: 'story-the-owner-tries-candidate-judges-on-the-same-set-and-records-a-decision'
 created: '2026-12-29'
-status: draft
-baseline_revision: ''
+status: built
+baseline_revision: '15bd38285734d3b7bb22bac3eaaca8f48f9a6b45'
 route: full
 route_source: auto
 risk: low
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: auto
+lenses_ran: [quick]
 review_loop_iteration: 0
 context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md, _bmad-output/initiative-my-personal-dungeon-master/tickets/epic-faster-relevance-judge/epic-faster-relevance-judge.md, _bmad-output/initiative-my-personal-dungeon-master/research-relevance-classification-with-a-cheap-mo/research-relevance-classification-with-a-cheap-mo.md, _bmad-output/initiative-my-personal-dungeon-master/deferred-work.md]
 ---
@@ -72,6 +72,16 @@ context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-perso
 ## Plan Change Log
 
 ## Review Triage Log
+
+Quick review (one reviewer). E18-REQ-11..16 met; cost maths, larger tier, skip logic, privacy and the untouched live judge confirmed.
+
+| Verdict | Route | Finding and evidence |
+|---|---|---|
+| medium | patch | The context and Jev reports printed the current judge's prompt hash. Each candidate now reports the hash of the prompt it used (Jev n/a). |
+| medium | patch | The "text goes to Jev" warning printed after the run, and a Jev key in the environment includes Jev by default. The warning now prints before any Jev call; docs say not to set the key until the terms are read. |
+| medium | patch | Provider scores were only counted. The report now prints the mean score per label; docs say so. |
+| low | patch | Duplicate `--candidates` names ran twice (now rejected); unused parameter removed; the starter set's two context-only items lower non-context candidates by design (documented); decision template gets a "Jev terms read" line; the REQ-16 test now pins the live prompt's hash. |
+| low | defer | `ProbingClaude.complete` copies the base adapter's call and can drift; the log-probability statement pools responses from candidates that share an adapter and cannot say the API offers no such option; a larger tier runs with the default 512 token and 20 s limits; samples sum latency. |
 
 ## Design Notes
 

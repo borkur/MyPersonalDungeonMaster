@@ -115,4 +115,19 @@ The harness does not load `.env` itself, so pass `--env-file .env` (as for the s
 
 A labelled file is JSON Lines: `{"text": "...", "label": "game" | "off-topic" | "unsure", "argues_for": optional label}`. The report gives per-label precision and recall with 95 percent Wilson intervals, the share asked (judged unsure), failures, cost at the `EXTRACTOR_*_PRICE` prices, median and 95th percentile latency, and how many self-arguing messages got the label they argue for. `evals/starter.jsonl` holds hand-written messages only. Put real labelled table talk in `services/dm/labelled/`, which git ignores; never commit it. The harness sends the file's messages to the configured model provider and nowhere else.
 
+### Comparing candidate judges
+
+The same command also runs four candidates on the same messages in the same order and prints one comparison table (precision and recall per label, share asked, failures, cost, median and 95th percentile latency, self-arguing, and an error cost) followed by a report per candidate:
+
+```
+cd services/dm
+uv run --env-file .env python -m dm.judge_eval evals/starter.jsonl [--candidates current,context,samples,larger,jev]
+```
+
+- `current`: the judge the DM service runs. `context`: the same prompt given the previous three messages (an optional `"context": ["earlier", "messages"]` list on a labelled item; items without it get none). `samples`: three samples of the current judge, any disagreement counts as unsure. `larger`: the same prompt on the narrator model, priced with the `NARRATOR_*_PRICE` settings (skipped with a note when `NARRATOR_MODEL` is unset). `jev`: Jev, included only when `JEV_API_KEY` is set (skipped with a note otherwise); its messages go to Jev's service, so read its terms first, and its request shape is not verified against the real service. `JEV_API_KEY` is for the harness only; the DM service never reads it. Do not put it in `.env` until you have read Jev's retention terms: a key in the environment includes Jev in the default set, and the harness prints a warning before its first Jev call. Each candidate's report shows the hash of the prompt it actually used (`context` has its own; Jev shows n/a).
+- `evals/starter.jsonl` holds two "Yes, that one" messages that differ only in context (one game, one off-topic), so candidates without context lose one of them by design; starter numbers are therefore not comparable with the story 18.1 numbers.
+- Error cost weighs a wrong "dropped" (a game message called off-topic) at 3, a wrong "kept" at 1 and a wrong "unsure" at 0.5 (`ERROR_WEIGHTS` in `judge_eval.py`); a message labelled unsure costs nothing. Lower is better.
+- The harness records any per-label scores a provider returns (Jev's probabilities) and prints each such candidate's mean score per label over the messages that had scores; it says whether the Haiku response carries log probabilities, taken from the actual response.
+- Owner's steps: after the first sessions, label real talk in `services/dm/labelled/`, run the command on it, paste the comparison table into `docs/decisions/adr-relevance-judge-choice.md` and fill in the choice (it says "undecided" until then). The harness changes nothing in the DM service.
+
 Every judge entry in the decision log stores a `prompt_version` (a short hash of the judge's system prompt). The admin-only `GET /admin/tables/{id}/judged` returns a table's judged messages with verdict, model and version, oldest first, to help build a labelled file. A judge call that failed shows verdict `unsure` with a non-empty `error` field, so skip or check those rows when building a labelling file.

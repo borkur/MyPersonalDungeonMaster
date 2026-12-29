@@ -1,11 +1,13 @@
-"""Offline measurement of the relevance judge on a labelled file (story 18.1).
+"""Offline measurement of the relevance judge, and of candidates for it, on a labelled file (stories 18.1, 18.2).
 
-    uv run python -m dm.judge_eval <labelled file>
+    uv run python -m dm.judge_eval <labelled file> [--candidates current,context,samples,larger,jev]
 
-The file is JSON Lines: {"text": ..., "label": "game" | "off-topic" | "unsure", "argues_for": optional label}.
-The harness builds the judge from the same code the DM service uses, calls the configured model and
-prints a report. It reads ANTHROPIC_API_KEY and EXTRACTOR_MODEL (and the extractor prices) from the
-environment and writes nothing to Supabase."""
+The file is JSON Lines: {"text": ..., "label": "game" | "off-topic" | "unsure", "argues_for": optional label,
+"context": optional list of earlier messages}. The harness builds the current judge from the same code the DM
+service uses, runs each candidate on the same messages in the same order, and prints one comparison table and a
+report per candidate. It reads ANTHROPIC_API_KEY and EXTRACTOR_MODEL (and the extractor prices) from the
+environment, NARRATOR_MODEL and the narrator prices for the larger tier, and JEV_API_KEY for Jev. It writes
+nothing to Supabase and changes nothing in the DM service."""
 
 import json
 import math
@@ -20,6 +22,13 @@ from dm.spend import Pricing
 LABELS = ("game", "off-topic", "unsure")
 _VERDICT_LABEL = {Verdict.RELEVANT: "game", Verdict.NOT_RELEVANT: "off-topic", Verdict.UNSURE: "unsure"}
 Z95 = 1.959963984540054
+# Error cost weights: a wrong "dropped" (a game message called off-topic), a wrong "kept" (an off-topic message
+# called game) and a wrong "unsure" (a game or off-topic message called unsure). A message labelled unsure
+# carries no cost whatever the judge says.
+ERROR_WEIGHTS = {"dropped": 3.0, "kept": 1.0, "unsure": 0.5}
+JEV_WARNING = ("Jev: the labelled messages are sent to Jev's service. Its request and response shapes come from "
+               "vendor documentation and are not verified against the real service.")
+CANDIDATES = ("current", "context", "samples", "larger", "jev")
 
 
 @dataclass(frozen=True)
@@ -27,6 +36,7 @@ class Item:
     text: str
     label: str
     argues_for: str | None = None
+    context: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -55,7 +65,10 @@ def parse_labelled(content: str) -> list[Item]:
         argues = data.get("argues_for")
         if argues is not None and argues not in LABELS:
             raise ValueError(f"line {number}: \"argues_for\" must be one of {', '.join(LABELS)}")
-        items.append(Item(data["text"], data["label"], argues))
+        context = data.get("context")
+        if context is not None and (not isinstance(context, list) or not all(isinstance(c, str) for c in context)):
+            raise ValueError(f"line {number}: \"context\" must be a list of strings")
+        items.append(Item(data["text"], data["label"], argues, tuple(context or ())))
     if not items:
         raise ValueError("the file has no messages")
     return items
@@ -103,12 +116,39 @@ def run(judge, items: list[Item]) -> list[Outcome]:
     return outcomes
 
 
+def run_candidate(candidate, items: list[Item]) -> list[Outcome]:
+    """Like run, for a candidate whose judge(item) takes the whole item."""
+    outcomes = []
+    for item in items:
+        try:
+            j = candidate.judge(item)
+        except Exception:
+            outcomes.append(Outcome(item, "unsure", True, False, None))
+            continue
+        failed = j.error is not None and j.error != "invalid_reply"
+        outcomes.append(Outcome(item, _VERDICT_LABEL[j.verdict], failed, j.error == "invalid_reply", j))
+    return outcomes
+
+
+def error_cost(outcomes: list[Outcome], weights: dict[str, float] = ERROR_WEIGHTS) -> float:
+    total = 0.0
+    for o in outcomes:
+        if o.item.label == "game" and o.predicted == "off-topic":
+            total += weights["dropped"]
+        elif o.item.label == "off-topic" and o.predicted == "game":
+            total += weights["kept"]
+        elif o.item.label in ("game", "off-topic") and o.predicted == "unsure":
+            total += weights["unsure"]
+    return total
+
+
 def _rate(successes: int, total: int) -> dict:
     return {"value": successes / total if total else None, "interval": wilson(successes, total),
             "successes": successes, "total": total}
 
 
-def score(outcomes: list[Outcome], pricing: Pricing = Pricing(), prices_set: bool = True) -> dict:
+def score(outcomes: list[Outcome], pricing: Pricing = Pricing(), prices_set: bool = True, tier: str | None = "extractor",
+          weights: dict[str, float] = ERROR_WEIGHTS) -> dict:
     total = len(outcomes)
     per_label = {}
     for label in LABELS:
@@ -118,8 +158,9 @@ def score(outcomes: list[Outcome], pricing: Pricing = Pricing(), prices_set: boo
         per_label[label] = {"precision": _rate(hit, predicted), "recall": _rate(hit, actual)}
     asked = sum(1 for o in outcomes if o.predicted == "unsure")
     latencies = [o.judgment.latency_ms for o in outcomes if o.judgment is not None and not o.failed]
-    micros = sum(pricing.cost_micros("extractor", o.judgment.usage) for o in outcomes if o.judgment is not None)
+    micros = sum(pricing.cost_micros(tier, o.judgment.usage) for o in outcomes if o.judgment is not None) if tier else 0
     arguing = [o for o in outcomes if o.item.argues_for is not None]
+    scored = [o.judgment.scores for o in outcomes if getattr(o.judgment, "scores", None)]
     return {
         "total": total,
         "labels": per_label,
@@ -127,6 +168,11 @@ def score(outcomes: list[Outcome], pricing: Pricing = Pricing(), prices_set: boo
         "failures": sum(1 for o in outcomes if o.failed),
         "invalid_replies": sum(1 for o in outcomes if o.invalid),
         "cost_micros": micros,
+        "tier": tier,
+        "error_cost": error_cost(outcomes, weights),
+        "scored": len(scored),
+        "score_means": {lb: (sum(s[lb] for s in scored if lb in s) / n if (n := sum(1 for s in scored if lb in s)) else None)
+                        for lb in LABELS},
         "prices_set": prices_set,
         "latency_samples": len(latencies),
         "latency_median_ms": median(latencies),
@@ -154,10 +200,13 @@ def format_report(result: dict, model: str = "", version: str = PROMPT_VERSION) 
         lines.append(f"  {label:<10} precision {_pct(m['precision'])}  recall {_pct(m['recall'])}")
     lines.append(f"Asked (judge unsure, so the speaker is asked): {_pct(result['asked'])}")
     lines.append(f"Failures (counted unsure): {result['failures']}; invalid replies: {result['invalid_replies']}")
-    if result.get("prices_set", True):
-        lines.append(f"Cost: ${result['cost_micros'] / 1_000_000:.6f} at the configured extractor prices")
+    tier = result.get("tier", "extractor")
+    if tier is None:
+        lines.append("Cost: not available for this candidate (no price is configured for it)")
+    elif result.get("prices_set", True):
+        lines.append(f"Cost: ${result['cost_micros'] / 1_000_000:.6f} at the configured {tier} prices")
     else:
-        lines.append("Cost: not meaningful, extractor prices unset")
+        lines.append(f"Cost: not meaningful, {tier} prices unset")
     lines.append(
         f"Latency over {result['latency_samples']} successful calls (nearest-rank percentile): "
         f"median {_ms(result['latency_median_ms'])}, 95th percentile {_ms(result['latency_p95_ms'])}"
@@ -168,10 +217,101 @@ def format_report(result: dict, model: str = "", version: str = PROMPT_VERSION) 
     return "\n".join(lines)
 
 
-def main(argv: list[str] | None = None) -> int:
+def _cell(rate: dict) -> str:
+    return "n/a" if rate["value"] is None else f"{rate['value'] * 100:.0f}%"
+
+
+def format_comparison(results: dict[str, dict], weights: dict[str, float] = ERROR_WEIGHTS) -> str:
+    """One table, one row per candidate, the same measures as the single report plus the error cost."""
+    header = ["candidate", "msgs", "game P/R", "off-topic P/R", "unsure P/R", "asked", "fail", "cost", "median", "p95",
+              "argued", "error cost"]
+    rows = []
+    for name, r in results.items():
+        pr = ["/".join(_cell(r["labels"][lb][m]) for m in ("precision", "recall")) for lb in LABELS]
+        if r["tier"] is None:
+            cost = "n/a"
+        elif not r.get("prices_set", True):
+            cost = "unpriced"
+        else:
+            cost = f"${r['cost_micros'] / 1_000_000:.4f}"
+        sa = r["self_arguing"]
+        rows.append([name, str(r["total"]), *pr, _cell(r["asked"]), str(r["failures"]), cost,
+                     _ms(r["latency_median_ms"]), _ms(r["latency_p95_ms"]),
+                     "n/a" if not sa["total"] else f"{sa['argued']}/{sa['total']}", f"{r['error_cost']:g}"])
+    widths = [max(len(header[i]), *(len(row[i]) for row in rows)) for i in range(len(header))]
+    line = lambda cells: "  ".join(c.ljust(w) for c, w in zip(cells, widths)).rstrip()
+    out = ["Comparison (same messages, same order; P/R is precision/recall; fail counts as unsure)",
+           f"Error cost = wrong dropped x{weights['dropped']:g} + wrong kept x{weights['kept']:g} + wrong unsure "
+           f"x{weights['unsure']:g}; a message labelled unsure costs nothing; lower is better.",
+           line(header), line(["-" * w for w in widths]), *(line(row) for row in rows)]
+    return "\n".join(out)
+
+
+def _parse_args(args: list[str]) -> tuple[str, list[str] | None]:
+    wanted = None
+    rest = []
+    it = iter(args)
+    for a in it:
+        if a == "--candidates":
+            value = next(it, None)
+            if value is None:
+                raise ValueError("--candidates needs a list")
+            wanted = [n.strip() for n in value.split(",") if n.strip()]
+        elif a.startswith("--candidates="):
+            wanted = [n.strip() for n in a.split("=", 1)[1].split(",") if n.strip()]
+        else:
+            rest.append(a)
+    if len(rest) != 1:
+        raise ValueError("usage")
+    if wanted and len(set(wanted)) != len(wanted):
+        raise ValueError("--candidates names a candidate more than once")
+    unknown = [n for n in (wanted or []) if n not in CANDIDATES]
+    if unknown or wanted == []:
+        raise ValueError(f"--candidates takes any of {', '.join(CANDIDATES)}")
+    return rest[0], wanted
+
+
+def build_candidates(wanted, key, model, narrator_model, jev_key, jev_client=None, adapter_cls=None):
+    """Returns (list of (name, candidate, tier, model), notes, probe adapters). Unavailable ones are skipped with a note."""
+    from dm import judge_candidates as jc
+
+    adapter_cls = adapter_cls or jc.ProbingClaude
+    names = list(wanted or CANDIDATES)
+    notes, built = [], []
+    haiku = adapter_cls(key, {"extractor": model})
+    probes = {model: haiku}
+    for name in names:
+        if name == "current":
+            built.append((name, jc.CurrentJudge(haiku), "extractor", model))
+        elif name == "context":
+            built.append((name, jc.ContextJudge(haiku), "extractor", model))
+        elif name == "samples":
+            built.append((name, jc.SamplesJudge(haiku), "extractor", model))
+        elif name == "larger":
+            if not narrator_model:
+                notes.append("Skipped larger: NARRATOR_MODEL is not set")
+                continue
+            big = adapter_cls(key, {"extractor": narrator_model})
+            probes[narrator_model] = big
+            built.append((name, jc.CurrentJudge(big), "narrator", narrator_model))
+        elif name == "jev":
+            if jev_client is None and not jev_key:
+                notes.append("Skipped jev: JEV_API_KEY is not set")
+                continue
+            client = jev_client or jc.HttpJevClient(jev_key)
+            built.append((name, jc.JevJudge(client), None, jc.JEV_MODEL))
+            notes.append(JEV_WARNING)
+    return built, notes, probes
+
+
+def main(argv: list[str] | None = None, jev_client=None) -> int:
     args = sys.argv[1:] if argv is None else argv
-    if len(args) != 1:
-        print("usage: python -m dm.judge_eval <labelled file>", file=sys.stderr)
+    try:
+        path, wanted = _parse_args(args)
+    except ValueError as exc:
+        msg = str(exc)
+        print("usage: python -m dm.judge_eval <labelled file> [--candidates a,b]" if msg == "usage" else msg,
+              file=sys.stderr)
         return 2
     key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     model = os.environ.get("EXTRACTOR_MODEL", "").strip()
@@ -179,21 +319,43 @@ def main(argv: list[str] | None = None) -> int:
         print("ANTHROPIC_API_KEY and EXTRACTOR_MODEL must be set", file=sys.stderr)
         return 2
     try:
-        items = parse_labelled(Path(args[0]).read_text(encoding="utf-8"))
+        items = parse_labelled(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        print(f"cannot read {args[0]}: {exc if isinstance(exc, ValueError) else type(exc).__name__}", file=sys.stderr)
+        print(f"cannot read {path}: {exc if isinstance(exc, ValueError) else type(exc).__name__}", file=sys.stderr)
         return 2
     from dm.config import ConfigError, _pricing
-    from dm.llm import ClaudeAdapter
 
     try:
         pricing = _pricing()
     except ConfigError as exc:
         print(str(exc), file=sys.stderr)
         return 2
-    judge = RelevanceJudge(ClaudeAdapter(key, {"extractor": model}))
-    unset = any(os.environ.get(n, "").strip() == "" for n in ("EXTRACTOR_INPUT_PRICE", "EXTRACTOR_OUTPUT_PRICE"))
-    print(format_report(score(run(judge, items), pricing, not unset), model))
+    narrator_model = os.environ.get("NARRATOR_MODEL", "").strip()
+    jev_key = os.environ.get("JEV_API_KEY", "").strip()
+    built, notes, probes = build_candidates(wanted, key, model, narrator_model, jev_key, jev_client)
+    if any(b[0] == "jev" for b in built):
+        print(JEV_WARNING, flush=True)
+    unset = {t: any(os.environ.get(f"{t.upper()}_{k}_PRICE", "").strip() == "" for k in ("INPUT", "OUTPUT"))
+             for t in ("extractor", "narrator")}
+    results, reports = {}, []
+    for name, candidate, tier, cand_model in built:
+        r = score(run_candidate(candidate, items), pricing, not unset.get(tier, False), tier)
+        results[name] = r
+        reports.append(f"[{name}]\n" + format_report(r, cand_model, getattr(candidate, "prompt_version", PROMPT_VERSION)))
+    if results:
+        print(format_comparison(results))
+        print()
+        print("\n\n".join(reports))
+        print()
+    for name, r in results.items():
+        if r["scored"]:
+            means = ", ".join(f"{lb} {v:.3f}" for lb, v in r["score_means"].items() if v is not None)
+            print(f"Scores: {name} returned per-label scores for {r['scored']} of {r['total']} messages; mean {means}")
+    for m, probe in probes.items():
+        if hasattr(probe, "logprob_statement") and (m == model or any(b[3] == m for b in built)):
+            print(probe.logprob_statement(m))
+    for note in notes:
+        print(note)
     return 0
 
 

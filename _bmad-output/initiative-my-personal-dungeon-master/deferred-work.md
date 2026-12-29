@@ -49,3 +49,8 @@
 ## Deferred from: story 18.1 review (2026-12-29)
 
 - `admin_judged_messages` reads the judged text with `input::jsonb`, so one judge entry whose input is not JSON would fail the whole export; guard the cast if story 2 changes the judge input format [`supabase/migrations/20261224000000_judge_prompt_version.sql`].
+
+## Deferred from: story 18.2 review (2026-12-29)
+
+- `ProbingClaude.complete` copies the base adapter's call and can drift if `ClaudeAdapter` changes; the log-probability statement pools responses across candidates sharing an adapter; the larger tier runs under the default 512-token and 20-second limits; the three-sample judge sums latency [`services/dm/src/dm/judge_candidates.py`].
+- The Jev client's request and response shapes are guesses from vendor material and untested against the real service; confirm them once the owner has an account [`HttpJevClient`].
