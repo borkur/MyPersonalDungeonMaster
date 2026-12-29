@@ -33,6 +33,9 @@ export interface Deps {
   endSession(tableId: string): Promise<void>
   getTable(tableId: string): Promise<session.TableInfo>
   subscribeTable(tableId: string, onChange: () => void): () => void
+  /** Every table, read only; rejects with a 403 ApiError unless the account is an admin. */
+  listAdminTables(): Promise<api.AdminTable[]>
+  getAdminTable(tableId: string): Promise<api.AdminTableView>
 }
 
 export const liveDeps: Deps = {
@@ -71,4 +74,6 @@ export const liveDeps: Deps = {
   endSession: async (id) => api.endSession(id, await session.getAccessToken()),
   getTable: session.getTable,
   subscribeTable: session.subscribeTable,
+  listAdminTables: async () => api.listAdminTables(await session.getAccessToken()),
+  getAdminTable: async (id) => api.getAdminTable(id, await session.getAccessToken()),
 }

@@ -35,6 +35,9 @@ if [[ -z "${CREATOR_ALLOWLIST//[[:space:],]/}" ]]; then
   echo "WARNING: CREATOR_ALLOWLIST is empty, so no one can create a table on the deployed service." >&2
 fi
 
+# Optional. Emails that may open the read-only admin view; with none, nobody can. Comma-separated.
+ADMIN_EMAILS="${ADMIN_EMAILS:-}"
+
 # Optional. The narrator-tier model id; with none, the service starts but no session can start.
 NARRATOR_MODEL="${NARRATOR_MODEL:-}"
 if [[ -z "${NARRATOR_MODEL// /}" ]]; then
@@ -106,7 +109,7 @@ echo "== 1. Deploy the DM service (PUBLIC_BASE_URL: $initial_base_url)"
 # CPU stays allocated after the response: the relevance judge runs in the background after the 201.
 run gcloud run deploy "$DM_SERVICE" "${common[@]}" --source "$root/services/dm" \
   --allow-unauthenticated --no-cpu-throttling \
-  --set-env-vars "^|^SUPABASE_URL=${SUPABASE_URL}|SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}|SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}|ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}|EXTRACTOR_MODEL=${EXTRACTOR_MODEL}|NARRATOR_MODEL=${NARRATOR_MODEL}|PUBLIC_BASE_URL=${initial_base_url}|CORS_ORIGINS=${cors_origins}|CREATOR_ALLOWLIST=${CREATOR_ALLOWLIST:-}|SESSION_SPEND_CEILING=${SESSION_SPEND_CEILING}|TURN_CALL_CAP=${TURN_CALL_CAP}|NARRATOR_INPUT_PRICE=${NARRATOR_INPUT_PRICE}|NARRATOR_OUTPUT_PRICE=${NARRATOR_OUTPUT_PRICE}|EXTRACTOR_INPUT_PRICE=${EXTRACTOR_INPUT_PRICE}|EXTRACTOR_OUTPUT_PRICE=${EXTRACTOR_OUTPUT_PRICE}"
+  --set-env-vars "^|^SUPABASE_URL=${SUPABASE_URL}|SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}|SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}|ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}|EXTRACTOR_MODEL=${EXTRACTOR_MODEL}|NARRATOR_MODEL=${NARRATOR_MODEL}|PUBLIC_BASE_URL=${initial_base_url}|CORS_ORIGINS=${cors_origins}|CREATOR_ALLOWLIST=${CREATOR_ALLOWLIST:-}|ADMIN_EMAILS=${ADMIN_EMAILS}|SESSION_SPEND_CEILING=${SESSION_SPEND_CEILING}|TURN_CALL_CAP=${TURN_CALL_CAP}|NARRATOR_INPUT_PRICE=${NARRATOR_INPUT_PRICE}|NARRATOR_OUTPUT_PRICE=${NARRATOR_OUTPUT_PRICE}|EXTRACTOR_INPUT_PRICE=${EXTRACTOR_INPUT_PRICE}|EXTRACTOR_OUTPUT_PRICE=${EXTRACTOR_OUTPUT_PRICE}"
 dm_url="$(service_url "$DM_SERVICE")"
 need_url DM "$dm_url"
 echo "DM URL: $dm_url"

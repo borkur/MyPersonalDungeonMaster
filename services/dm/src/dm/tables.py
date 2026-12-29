@@ -223,6 +223,12 @@ class TableStore(Protocol):
 
     def party(self, table_id: UUID) -> list[PartyEntry]: ...
 
+    def admin_list_tables(self) -> list[dict]:
+        """Every table, read only: table_id, name, creator, member_count, open_session_id."""
+
+    def admin_table_view(self, table_id: UUID) -> dict | None:
+        """One table's DM context, read only; None for an unknown table."""
+
     def commit_scene(
         self, session_id: UUID, npcs: list[NpcEntry], messages: list[DmMessage]
     ) -> int: ...
@@ -583,6 +589,21 @@ class SupabaseTableStore:
                 "add_spend", {"p_session_id": str(session_id), "p_micros": int(micros)}
             ).execute()
             return None if res.data is None else int(res.data)
+        except Exception as exc:
+            raise StorageError(type(exc).__name__) from None
+
+    def admin_list_tables(self) -> list[dict]:
+        try:
+            res = self._client.rpc("admin_list_tables", {}).execute()
+            return list(res.data or [])
+        except Exception as exc:
+            raise StorageError(type(exc).__name__) from None
+
+    def admin_table_view(self, table_id: UUID) -> dict | None:
+        try:
+            res = self._client.rpc("admin_table_view", {"p_table_id": str(table_id)}).execute()
+            data = res.data[0] if isinstance(res.data, list) else res.data
+            return dict(data) if data else None
         except Exception as exc:
             raise StorageError(type(exc).__name__) from None
 

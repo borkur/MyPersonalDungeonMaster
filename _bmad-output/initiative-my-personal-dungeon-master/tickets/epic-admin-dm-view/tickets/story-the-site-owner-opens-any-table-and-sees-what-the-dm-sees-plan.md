@@ -3,14 +3,14 @@ title: 'The site owner opens any table and sees what the DM sees'
 type: feature
 ticket: 'story-the-site-owner-opens-any-table-and-sees-what-the-dm-sees'
 created: '2026-12-29'
-status: draft
-baseline_revision: ''
+status: built
+baseline_revision: 'f5fed0b9e03335e97d4b0aea36614f0a4c3463fd'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: thorough
+review_source: pinned
+lenses_ran: [quick, security]
 review_loop_iteration: 0
 context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md, _bmad-output/initiative-my-personal-dungeon-master/tickets/epic-admin-dm-view/epic-admin-dm-view.md, _bmad-output/initiative-my-personal-dungeon-master/deferred-work.md]
 ---
@@ -72,6 +72,16 @@ context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-perso
 ## Plan Change Log
 
 ## Review Triage Log
+
+Thorough review (quick and adversarial security). Nothing high or medium; gate, whisper privacy, read-only and grants confirmed by inspection and tests.
+
+| Verdict | Route | Finding and evidence |
+|---|---|---|
+| low | patch | A blank creator display name showed as "by ". Fixed: `nullif` in the SQL and `||` in the screen. |
+| low | patch | The "closed to members and anon" test passed even if the migration were missing (404). Now first checks the function answers 200 to the service role. |
+| low | defer | Email match uses `lower()`, not NFKC casefold (Kelvin sign); needs a confirmed mailbox, so not exploitable today; same as the creator allowlist. |
+| low | defer | The Admin link probes the list on every home load; an admin downloads the whole unpaginated list; a cheap `GET /admin/me` and paging would fix both. |
+| low | rejected | Extra unused fields in the response; a failed open leaves the previous table on screen. Harmless. |
 
 ## Design Notes
 

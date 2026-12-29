@@ -143,3 +143,30 @@ export function startSession(tableId: string, token: string): Promise<void> {
 export function endSession(tableId: string, token: string): Promise<void> {
   return request<void>(`/tables/${encodeURIComponent(tableId)}/session/end`, token, {})
 }
+
+export interface AdminTable {
+  table_id: string
+  name: string
+  creator: string | null
+  member_count: number
+  open_session_id: string | null
+}
+
+export interface AdminTableView {
+  table_id: string
+  name: string
+  characters: { member: string; name: string; line: string }[]
+  roster: { name: string; voice: string }[]
+  talk: { speaker: string; text: string }[]
+  session: { open: boolean; spend_micros?: number }
+  ceiling_micros: number
+}
+
+/** Every table, for the site owner. A 403 means the account is not an admin. */
+export async function listAdminTables(token: string): Promise<AdminTable[]> {
+  return (await request<{ tables: AdminTable[] }>('/admin/tables', token, undefined, 'GET')).tables
+}
+
+export function getAdminTable(tableId: string, token: string): Promise<AdminTableView> {
+  return request<AdminTableView>(`/admin/tables/${encodeURIComponent(tableId)}`, token, undefined, 'GET')
+}

@@ -43,6 +43,8 @@ function makeDeps(over: Partial<Deps> = {}): Deps {
     endSession: vi.fn().mockResolvedValue(undefined),
     getTable: vi.fn().mockResolvedValue({ name: "Dragon's Rest", dm_turn_started: false, created_by: 'someone' }),
     subscribeTable: vi.fn().mockReturnValue(() => {}),
+    listAdminTables: vi.fn().mockRejectedValue(new ApiError(403, 'forbidden', 'This is for the site owner.')),
+    getAdminTable: vi.fn(),
     ...over,
   }
 }
@@ -926,5 +928,47 @@ describe('characters, sessions and the opening scene', () => {
     expect(items[0]).toHaveTextContent('DM Rain falls.')
     expect(items[1]).toHaveTextContent('Mara Sit down.')
     expect(items[2]).toHaveTextContent('Ayla hi')
+  })
+})
+
+describe('admin view (E17-REQ-07)', () => {
+  const tables = [{ table_id: 't1', name: 'Hollow Keep', creator: 'Borkur', member_count: 2, open_session_id: 's1' }]
+  const view = {
+    table_id: 't1',
+    name: 'Hollow Keep',
+    characters: [{ member: 'Borkur', name: 'Thorin', line: 'A scarred dwarf.' }],
+    roster: [{ name: 'Mara', voice: 'gravelly' }],
+    talk: [{ speaker: 'Borkur', text: 'I open the door' }],
+    session: { open: true, spend_micros: 20000 },
+    ceiling_micros: 5000000,
+  }
+
+  it('shows the Admin link to an admin only', async () => {
+    const admin = makeDeps({ listAdminTables: vi.fn().mockResolvedValue(tables) })
+    const { unmount } = render(<App deps={admin} path="/" />)
+    expect(await screen.findByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin')
+    unmount()
+    render(<App deps={makeDeps()} path="/" />)
+    await screen.findByLabelText('Table name')
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument()
+  })
+
+  it('lists the tables and shows the chosen table', async () => {
+    const deps = makeDeps({
+      listAdminTables: vi.fn().mockResolvedValue(tables),
+      getAdminTable: vi.fn().mockResolvedValue(view),
+    })
+    render(<App deps={deps} path="/admin" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Hollow Keep' }))
+    expect(deps.getAdminTable).toHaveBeenCalledWith('t1')
+    const panel = await screen.findByRole('region', { name: 'Table view' })
+    expect(within(panel).getByText('Borkur: I open the door')).toBeInTheDocument()
+    expect(within(panel).getByText('Mara: gravelly')).toBeInTheDocument()
+    expect(within(panel).getByText('Session open. Spend $0.02 of $5.00.')).toBeInTheDocument()
+  })
+
+  it('tells a non-admin the page is not for them', async () => {
+    render(<App deps={makeDeps()} path="/admin" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('This page is for the site owner.')
   })
 })

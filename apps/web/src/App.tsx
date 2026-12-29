@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError } from './api'
+import type { AdminTable, AdminTableView } from './api'
 import type { Deps } from './deps'
 
 export function errorMessage(e: unknown): string {
@@ -538,6 +539,106 @@ function JoinScreen({ linkToken, deps }: { linkToken: string; deps: Deps }) {
   )
 }
 
+const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`
+
+/** The Admin link: shown only when the admin table list loads (a 403 or any failure hides it). */
+function AdminLink({ deps }: { deps: Deps }) {
+  const [admin, setAdmin] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    deps
+      .listAdminTables()
+      .then(() => !cancelled && setAdmin(true))
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [deps])
+  return admin ? <a href="/admin">Admin</a> : null
+}
+
+function AdminScreen({ deps }: { deps: Deps }) {
+  const [tables, setTables] = useState<AdminTable[] | null>(null)
+  const [view, setView] = useState<AdminTableView | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    deps
+      .listAdminTables()
+      .then((t) => !cancelled && setTables(t))
+      .catch((e) => {
+        if (cancelled) return
+        setError(e instanceof ApiError && e.status === 403 ? 'This page is for the site owner.' : errorMessage(e))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [deps])
+
+  async function open(id: string) {
+    setError(null)
+    try {
+      setView(await deps.getAdminTable(id))
+    } catch (e) {
+      setError(errorMessage(e))
+    }
+  }
+
+  return (
+    <main>
+      <h1>Admin</h1>
+      {error && <p role="alert">{error}</p>}
+      {tables && (
+        <ul aria-label="Tables">
+          {tables.map((t) => (
+            <li key={t.table_id}>
+              <button type="button" onClick={() => void open(t.table_id)}>
+                {t.name}
+              </button>{' '}
+              by {t.creator || 'unknown'}, {t.member_count} members, {t.open_session_id ? 'session open' : 'no session open'}
+            </li>
+          ))}
+        </ul>
+      )}
+      {view && (
+        <section aria-label="Table view">
+          <h2>{view.name}</h2>
+          <p>
+            {view.session.open
+              ? `Session open. Spend ${dollars(view.session.spend_micros ?? 0)} of ${dollars(view.ceiling_micros)}.`
+              : `No session open. Ceiling ${dollars(view.ceiling_micros)}.`}
+          </p>
+          <h3>Characters</h3>
+          <ul>
+            {view.characters.map((c, i) => (
+              <li key={i}>
+                {c.member}: {c.name}, {c.line}
+              </li>
+            ))}
+          </ul>
+          <h3>NPC roster</h3>
+          <ul>
+            {view.roster.map((n) => (
+              <li key={n.name}>
+                {n.name}: {n.voice}
+              </li>
+            ))}
+          </ul>
+          <h3>Unanswered talk</h3>
+          <ul>
+            {view.talk.map((m, i) => (
+              <li key={i}>
+                {m.speaker}: {m.text}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </main>
+  )
+}
+
 type RootState =
   | { kind: 'loading' }
   | { kind: 'create' }
@@ -565,9 +666,16 @@ function RootScreen({ deps }: { deps: Deps }) {
     }
   }, [deps, attempt])
 
-  if (state.kind === 'create') return <CreateScreen deps={deps} />
+  if (state.kind === 'create')
+    return (
+      <>
+        <AdminLink deps={deps} />
+        <CreateScreen deps={deps} />
+      </>
+    )
   return (
     <main>
+      <AdminLink deps={deps} />
       {state.kind === 'loading' && <p>Loading your table...</p>}
       {state.kind === 'error' && (
         <>
@@ -687,7 +795,13 @@ export function App({ deps, path, hash }: { deps: Deps; path?: string; hash?: st
   const match = current.match(/^\/join\/([^/]+)\/?$/)
   return (
     <SessionGate deps={deps} hash={hash ?? window.location.hash}>
-      {match ? <JoinScreen linkToken={decodeURIComponent(match[1])} deps={deps} /> : <RootScreen deps={deps} />}
+      {match ? (
+        <JoinScreen linkToken={decodeURIComponent(match[1])} deps={deps} />
+      ) : /^\/admin\/?$/.test(current) ? (
+        <AdminScreen deps={deps} />
+      ) : (
+        <RootScreen deps={deps} />
+      )}
     </SessionGate>
   )
 }

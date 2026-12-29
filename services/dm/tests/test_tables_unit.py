@@ -236,6 +236,31 @@ class FakeStore:
         self.calls.append(("end_session", table_id, user_id))
         return EndedSession(sid, "2026-12-21T00:00:00+00:00")
 
+    def admin_list_tables(self):
+        if self.fail:
+            raise StorageError("down")
+        self.calls.append(("admin_list",))
+        return [
+            {
+                "table_id": str(t), "name": self.names.get(t, "T"), "creator": "GM",
+                "member_count": sum(1 for (tt, _) in self.members if tt == t),
+                "open_session_id": (str(self._open_session_of(t)) if self._open_session_of(t) else None),
+            }
+            for t in self.creators
+        ]
+
+    def admin_table_view(self, table_id):
+        if self.fail:
+            raise StorageError("down")
+        if table_id not in self.creators:
+            return None
+        self.calls.append(("admin_view", table_id))
+        sid = self._open_session_of(table_id)
+        return {
+            "table_id": str(table_id), "name": "T", "characters": [], "roster": [], "talk": [],
+            "session": {"open": sid is not None, "spend_micros": self.spend.get(sid, 0) if sid else 0},
+        }
+
     def open_session_spend(self, table_id):
         if self.fail_spend:
             raise StorageError("down")
@@ -1387,3 +1412,84 @@ def test_real_verifier_treats_a_missing_or_empty_email_as_unconfirmed(monkeypatc
             {"id": USER, "is_anonymous": False, "email": email, "email_confirmed_at": "2026-01-01T00:00:00Z"},
         )
         assert SupabaseTokenVerifier("http://x", "k").identify("t").email_confirmed is False
+
+
+# --- The site owner's read-only view (E17-REQ-01, 02, 03, 04, 06) ---
+
+
+def admin_client(admins, email="gm@example.test", confirmed=True):
+    verifier = FakeVerifier()
+    verifier.email, verifier.confirmed = email, confirmed
+    store = FakeStore()
+    app = create_app(store, verifier, "https://dm.example/", admin_emails=admins)
+    return JudgedClient(app, raise_server_exceptions=False), store
+
+
+def test_admin_emails_parse_lowercase_and_unset_is_empty(monkeypatch):
+    from dm.config import Settings
+
+    for k, v in {
+        "SUPABASE_URL": "http://x", "SUPABASE_SERVICE_ROLE_KEY": "k", "SUPABASE_ANON_KEY": "a",
+        "PUBLIC_BASE_URL": "http://w", "ANTHROPIC_API_KEY": "k", "EXTRACTOR_MODEL": "m",
+    }.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("ADMIN_EMAILS", raising=False)
+    assert Settings.from_env().admin_emails == ()
+    monkeypatch.setenv("ADMIN_EMAILS", " Me@X.com , b@y.org ,")
+    assert Settings.from_env().admin_emails == ("me@x.com", "b@y.org")
+
+
+def test_unset_admin_list_makes_nobody_admin():
+    c, store = admin_client(None)
+    r = c.get("/admin/tables", headers=AUTH)
+    assert r.status_code == 403 and r.json()["error"]["code"] == "forbidden"
+    assert store.calls == []
+
+
+def test_admin_email_matches_ignoring_case():
+    c, _ = admin_client(("A@x.com",), email="a@X.com")
+    assert c.get("/admin/tables", headers=AUTH).status_code == 200
+
+
+def test_unconfirmed_unlisted_and_missing_tokens_get_no_data():
+    c, store = admin_client(("gm@example.test",), confirmed=False)
+    assert c.get("/admin/tables", headers=AUTH).status_code == 403
+    c, store = admin_client(("other@example.test",))
+    assert c.get("/admin/tables", headers=AUTH).status_code == 403
+    assert c.get(f"/admin/tables/{uuid.uuid4()}", headers=AUTH).status_code == 403
+    assert c.get("/admin/tables").status_code == 401
+    assert c.get("/admin/tables", headers={"Authorization": "Bearer bad"}).status_code == 401
+    assert store.calls == []
+
+
+def test_anonymous_token_gets_401():
+    class Anonymous(FakeVerifier):
+        def identify(self, token):
+            raise AuthError()
+
+    app = create_app(FakeStore(), Anonymous(), "https://dm.example/", admin_emails=("gm@example.test",))
+    c = JudgedClient(app, raise_server_exceptions=False)
+    assert c.get("/admin/tables", headers=AUTH).status_code == 401
+
+
+def test_admin_lists_tables_and_shows_one_with_ceiling():
+    c, store = admin_client(("gm@example.test",))
+    t = uuid.uuid4()
+    store.add_table(t)
+    listed = c.get("/admin/tables", headers=AUTH).json()["tables"]
+    assert [x["table_id"] for x in listed] == [str(t)]
+    r = c.get(f"/admin/tables/{t}", headers=AUTH)
+    assert r.status_code == 200 and r.json()["ceiling_micros"] > 0 and "talk" in r.json()
+    r = c.get(f"/admin/tables/{uuid.uuid4()}", headers=AUTH)
+    assert r.status_code == 404 and r.json()["error"]["code"] == "not_found"
+    assert c.get("/admin/tables/nope", headers=AUTH).status_code == 404
+
+
+def test_admin_paths_refuse_writes():
+    c, store = admin_client(("gm@example.test",))
+    t = uuid.uuid4()
+    store.add_table(t)
+    for method in ("post", "put", "delete", "patch"):
+        for path in ("/admin/tables", f"/admin/tables/{t}"):
+            assert getattr(c, method)(path, headers=AUTH).status_code in (404, 405)
+    assert store.calls == []

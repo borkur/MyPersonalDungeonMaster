@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
-vi.mock('./api', () => ({ createTable: vi.fn(), joinTable: vi.fn(), getJoinTarget: vi.fn(), getJoinLink: vi.fn(), revokeJoinLink: vi.fn(), setTableClosed: vi.fn(), sendMessage: vi.fn(), sendWhisper: vi.fn(), startDmTurn: vi.fn(), answerSideChat: vi.fn(), setCharacter: vi.fn(), startSession: vi.fn(), endSession: vi.fn() }))
+vi.mock('./api', () => ({ createTable: vi.fn(), joinTable: vi.fn(), getJoinTarget: vi.fn(), getJoinLink: vi.fn(), revokeJoinLink: vi.fn(), setTableClosed: vi.fn(), sendMessage: vi.fn(), sendWhisper: vi.fn(), startDmTurn: vi.fn(), answerSideChat: vi.fn(), setCharacter: vi.fn(), startSession: vi.fn(), endSession: vi.fn(), listAdminTables: vi.fn(), getAdminTable: vi.fn() }))
 vi.mock('./session', () => ({ getAccessToken: vi.fn(), listMembers: vi.fn(), findMyTable: vi.fn(),
   listMessages: vi.fn(), listCharacters: vi.fn(), hasOpenSession: vi.fn(), listWhispers: vi.fn(), listSideChat: vi.fn(), getTable: vi.fn(), getUserId: vi.fn(), subscribeTable: vi.fn(),
   getSession: vi.fn(), requestSignInLink: vi.fn(), onAuthChange: vi.fn() }))
@@ -83,4 +83,11 @@ test('setCharacter and startSession pass the table id and the access token', asy
 test('endSession passes the table id and the access token', async () => {
   await liveDeps.endSession('t1')
   expect(api.endSession).toHaveBeenCalledWith('t1', 'tok')
+})
+
+test('admin calls pass the table id and the access token', async () => {
+  await liveDeps.listAdminTables()
+  await liveDeps.getAdminTable('t1')
+  expect(api.listAdminTables).toHaveBeenCalledWith('tok')
+  expect(api.getAdminTable).toHaveBeenCalledWith('t1', 'tok')
 })

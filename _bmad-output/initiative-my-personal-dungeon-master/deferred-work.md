@@ -34,3 +34,8 @@
 - Judge calls with no open session are not counted; ending and reopening a session resets spend and the ceiling [`main.py` `_judge_message`].
 - Billed calls that raised (timeout, empty reply) add no cost, so spend is a lower bound; carry usage on `LlmError` [`llm.py`, `scene.py`].
 - Ceiling and cap notices can repeat on every press; concurrent workers can overshoot the ceiling by several calls; a failing spend lookup leaves a judged message pending; `spend_micros` is readable by members and each increment is a realtime event; a ceiling or cap of zero blocks the opening scene too; End session has no confirmation.
+
+## Deferred from: story 17.1 review (2026-12-29)
+
+- Admin and creator email matching uses `lower()`; compare with NFKC and casefold, or reject non-ASCII emails [`services/dm/src/dm/main.py` `is_admin`, `may_create`, `config.py`].
+- The Admin link probes `GET /admin/tables` on every home load and an admin downloads the full unpaginated list; add `GET /admin/me` and paging [`apps/web/src/App.tsx` `AdminLink`].

@@ -23,6 +23,8 @@ class Settings:
     cors_origins: tuple[str, ...] = ()
     # Emails allowed to create a table, lowercased. Optional; empty means no one can.
     creator_allowlist: tuple[str, ...] = ()
+    # Emails of the site owner(s), lowercased. Optional; empty means no one is an admin.
+    admin_emails: tuple[str, ...] = ()
     # Model id for the narrator tier. Optional; empty means no session can start.
     narrator_model: str = ""
     # Cost of model calls and the limits on it. Optional; unset prices count cost as zero.
@@ -53,8 +55,14 @@ class Settings:
             for e in os.environ.get("CREATOR_ALLOWLIST", "").split(",")
             if e.strip()
         )
+        admins = tuple(
+            e.strip().lower()
+            for e in os.environ.get("ADMIN_EMAILS", "").split(",")
+            if e.strip()
+        )
         return cls(
             **values,
+            admin_emails=admins,
             cors_origins=extra,
             creator_allowlist=allow,
             narrator_model=os.environ.get("NARRATOR_MODEL", "").strip(),

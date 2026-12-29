@@ -190,6 +190,7 @@ def create_app(
     narrator: SceneNarrator | None = None,
     pricing: Pricing | None = None,
     limits: Limits | None = None,
+    admin_emails: Collection[str] | None = None,
 ) -> FastAPI:
     """`judge` None means shared messages are not judged and stay pending (nothing is kept).
     `narrator` None means no session can start (503). `pricing` and `limits` default to free calls
@@ -198,6 +199,8 @@ def create_app(
         settings = Settings.from_env()
         if creator_allowlist is None:
             creator_allowlist = settings.creator_allowlist
+        if admin_emails is None:
+            admin_emails = settings.admin_emails
         models = {"extractor": settings.extractor_model}
         if settings.narrator_model:
             models["narrator"] = settings.narrator_model
@@ -239,6 +242,31 @@ def create_app(
             return False
         email = identity.email.strip().lower()
         return any(email == listed.strip().lower() for listed in allowlist)
+
+    # Unset means nobody is an admin (fail closed). Compared ignoring case.
+    admins = admin_emails if admin_emails is not None else ()
+
+    def is_admin(identity) -> bool:
+        if not identity.email_confirmed or not identity.email:
+            return False
+        email = identity.email.strip().lower()
+        return any(email == listed.strip().lower() for listed in admins)
+
+    def admin_only(request: Request, act):
+        """Run a read-only admin action for a confirmed email on the admin list."""
+        token = bearer_token(request)
+        if token is None:
+            return error_response(401, "unauthorized", "A bearer access token is required.")
+        try:
+            identity = verifier.identify(token)
+            if not is_admin(identity):
+                return error_response(403, "forbidden", "This is for the site owner.")
+            return act()
+        except AuthError:
+            return error_response(401, "unauthorized", "The access token is not valid.")
+        except StorageError as exc:
+            log.error("storage_failure", extra={"fields": {"error": str(exc)}})
+            return error_response(503, "storage_unavailable", "Storage is unavailable. Try again later.")
 
     app = FastAPI(title="DM service")
     app.add_middleware(
@@ -625,6 +653,24 @@ def create_app(
             return _link_body(link)
 
         return _creator_action(table_id, request, act)
+
+    @app.get("/admin/tables")
+    def admin_tables(request: Request):
+        return admin_only(request, lambda: {"tables": store.admin_list_tables()})
+
+    @app.get("/admin/tables/{table_id}")
+    def admin_table(table_id: str, request: Request):
+        def act():
+            try:
+                parsed = UUID(table_id)
+            except ValueError:
+                return error_response(404, "not_found", "No such table.")
+            view = store.admin_table_view(parsed)
+            if view is None:
+                return error_response(404, "not_found", "No such table.")
+            return {**view, "ceiling_micros": limits.ceiling_micros}
+
+        return admin_only(request, act)
 
     return app
 
