@@ -1,0 +1,31 @@
+# Epic 18 stories, in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "The owner measures the current relevance judge against a labelled set"
+description = "Every judge log entry carries a prompt version, an admin export lists judged messages with their verdicts, and an offline harness scores the current judge on a labelled file. The owner labels real talk after the first sessions."
+verify = "Run the harness on the starter set and read per-class precision and recall with intervals, the share asked, cost and latency, and the self-arguing messages result; change the prompt and see the version change on new judge entries; as admin export a table's judged messages and see text, verdict, model and version; as a member try the export and be refused."
+covers = ["E18-REQ-01", "E18-REQ-02", "E18-REQ-03", "E18-REQ-04", "E18-REQ-05", "E18-REQ-06", "E18-REQ-07", "E18-REQ-08", "E18-REQ-09", "E18-REQ-10"]
+okrs = ["OKR-1"]
+invariants = ["INV-1", "INV-6", "INV-10"]
+context = ["_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md", "_bmad-output/initiative-my-personal-dungeon-master/tickets/epic-faster-relevance-judge/epic-faster-relevance-judge.md", "_bmad-output/initiative-my-personal-dungeon-master/research-relevance-classification-with-a-cheap-mo/research-relevance-classification-with-a-cheap-mo.md", "_bmad-output/initiative-my-personal-dungeon-master/deferred-work.md"]
+after = []
+hitl = true
+risk = "low"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "The owner tries candidate judges on the same set and records a decision"
+description = "The harness runs the current judge, a judge with the last three messages added, a three-sample judge, a larger tier and Jev when its key is set, on the same labelled set and compares them. The owner records which judge to use."
+verify = "Run the harness with all candidates on the starter set and see one side-by-side table with the same measures and an error-cost column; unset the Jev key and see it skipped with a note; read the logprobs finding for Haiku; write the decision record naming the chosen judge and the numbers."
+covers = ["E18-REQ-11", "E18-REQ-12", "E18-REQ-13", "E18-REQ-14", "E18-REQ-15", "E18-REQ-16"]
+okrs = ["OKR-1"]
+invariants = ["INV-1", "INV-6", "INV-10"]
+context = ["_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md", "_bmad-output/initiative-my-personal-dungeon-master/tickets/epic-faster-relevance-judge/epic-faster-relevance-judge.md", "_bmad-output/initiative-my-personal-dungeon-master/research-relevance-classification-with-a-cheap-mo/research-relevance-classification-with-a-cheap-mo.md", "_bmad-output/initiative-my-personal-dungeon-master/deferred-work.md"]
+after = [1]
+hitl = true
+risk = "low"
+refine = true
