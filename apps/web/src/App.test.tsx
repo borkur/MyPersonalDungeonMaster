@@ -36,6 +36,10 @@ function makeDeps(over: Partial<Deps> = {}): Deps {
     answerSideChat: vi.fn().mockResolvedValue(undefined),
     startDmTurn: vi.fn().mockResolvedValue(undefined),
     listMessages: vi.fn().mockResolvedValue([]),
+    listCharacters: vi.fn().mockResolvedValue([]),
+    hasOpenSession: vi.fn().mockResolvedValue(false),
+    setCharacter: vi.fn().mockResolvedValue(undefined),
+    startSession: vi.fn().mockResolvedValue(undefined),
     getTable: vi.fn().mockResolvedValue({ name: "Dragon's Rest", dm_turn_started: false, created_by: 'someone' }),
     subscribeTable: vi.fn().mockReturnValue(() => {}),
     ...over,
@@ -779,5 +783,85 @@ describe('sign-in (E16)', () => {
     render(<App deps={makeDeps()} path="/" />)
     expect(await screen.findByLabelText('Table name')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Sign in' })).not.toBeInTheDocument()
+  })
+})
+
+describe('characters, sessions and the opening scene', () => {
+  const asTable = (createdBy: string) => ({
+    getTable: vi.fn().mockResolvedValue({ name: 'T', dm_turn_started: false, created_by: createdBy }),
+    findMyTable: vi.fn().mockResolvedValue({ id: 't1', name: 'T' }),
+  })
+
+  it('E03-REQ-05 lists every member\'s character', async () => {
+    const deps = makeDeps({
+      ...asTable('someone'),
+      listCharacters: vi.fn().mockResolvedValue([
+        { id: 'c1', memberId: 'm1', name: 'Thorin', line: 'A scarred dwarf.' },
+        { id: 'c2', memberId: 'm2', name: 'Elara', line: 'Quiet archer.' },
+      ]),
+    })
+    render(<App deps={deps} path="/" />)
+    const list = await screen.findByRole('list', { name: 'Characters' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2)
+    expect(list).toHaveTextContent('Thorin (Borkur): A scarred dwarf.')
+    expect(list).toHaveTextContent('Elara (Ayla): Quiet archer.')
+  })
+
+  it('E03-REQ-01 saves the character and rejects out-of-bounds input before calling', async () => {
+    const deps = makeDeps(asTable('someone'))
+    render(<App deps={deps} path="/" />)
+    await userEvent.type(await screen.findByLabelText('Character name'), 'n'.repeat(61))
+    await userEvent.type(screen.getByLabelText('Character description'), 'A dwarf')
+    await userEvent.click(screen.getByRole('button', { name: 'Save character' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('1 to 60')
+    expect(deps.setCharacter).not.toHaveBeenCalled()
+    await userEvent.clear(screen.getByLabelText('Character name'))
+    await userEvent.type(screen.getByLabelText('Character name'), 'Thorin')
+    await userEvent.click(screen.getByRole('button', { name: 'Save character' }))
+    await waitFor(() => expect(deps.setCharacter).toHaveBeenCalledWith('t1', 'Thorin', 'A dwarf'))
+  })
+
+  it('E03-REQ-10 shows the start control to the creator only', async () => {
+    const creator = makeDeps(asTable('me'))
+    const { unmount } = render(<App deps={creator} path="/" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Start session' }))
+    expect(creator.startSession).toHaveBeenCalledWith('t1')
+    unmount()
+    render(<App deps={makeDeps(asTable('someone'))} path="/" />)
+    await screen.findByRole('list', { name: 'Characters' })
+    expect(screen.queryByRole('button', { name: 'Start session' })).not.toBeInTheDocument()
+  })
+
+  it('E03-REQ-10 hides the start control while a session is open', async () => {
+    render(<App deps={makeDeps({ ...asTable('me'), hasOpenSession: vi.fn().mockResolvedValue(true) })} path="/" />)
+    await screen.findByRole('list', { name: 'Characters' })
+    expect(screen.queryByRole('button', { name: 'Start session' })).not.toBeInTheDocument()
+  })
+
+  it('shows a start error such as no character', async () => {
+    const deps = makeDeps({
+      ...asTable('me'),
+      startSession: vi.fn().mockRejectedValue(new ApiError(422, 'no_character', 'Make your character before starting a session.')),
+    })
+    render(<App deps={deps} path="/" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Start session' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Make your character')
+  })
+
+  it('E03-REQ-23 labels DM narration and NPC lines', async () => {
+    const deps = makeDeps({
+      ...asTable('someone'),
+      listMessages: vi.fn().mockResolvedValue([
+        { id: 'a', body: 'Rain falls.', sender: '', npcName: null, fromDm: true, dropped: false },
+        { id: 'b', body: 'Sit down.', sender: '', npcName: 'Mara', fromDm: true, dropped: false },
+        { id: 'c', body: 'hi', sender: 'Ayla', npcName: null, fromDm: false, dropped: false },
+      ]),
+    })
+    render(<App deps={deps} path="/" />)
+    const list = await screen.findByRole('list', { name: 'Messages' })
+    const items = within(list).getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('DM Rain falls.')
+    expect(items[1]).toHaveTextContent('Mara Sit down.')
+    expect(items[2]).toHaveTextContent('Ayla hi')
   })
 })

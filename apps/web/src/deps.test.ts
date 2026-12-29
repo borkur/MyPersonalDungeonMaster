@@ -1,8 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
-vi.mock('./api', () => ({ createTable: vi.fn(), joinTable: vi.fn(), getJoinTarget: vi.fn(), getJoinLink: vi.fn(), revokeJoinLink: vi.fn(), setTableClosed: vi.fn(), sendMessage: vi.fn(), sendWhisper: vi.fn(), startDmTurn: vi.fn(), answerSideChat: vi.fn() }))
+vi.mock('./api', () => ({ createTable: vi.fn(), joinTable: vi.fn(), getJoinTarget: vi.fn(), getJoinLink: vi.fn(), revokeJoinLink: vi.fn(), setTableClosed: vi.fn(), sendMessage: vi.fn(), sendWhisper: vi.fn(), startDmTurn: vi.fn(), answerSideChat: vi.fn(), setCharacter: vi.fn(), startSession: vi.fn() }))
 vi.mock('./session', () => ({ getAccessToken: vi.fn(), listMembers: vi.fn(), findMyTable: vi.fn(),
-  listMessages: vi.fn(), listWhispers: vi.fn(), listSideChat: vi.fn(), getTable: vi.fn(), getUserId: vi.fn(), subscribeTable: vi.fn(),
+  listMessages: vi.fn(), listCharacters: vi.fn(), hasOpenSession: vi.fn(), listWhispers: vi.fn(), listSideChat: vi.fn(), getTable: vi.fn(), getUserId: vi.fn(), subscribeTable: vi.fn(),
   getSession: vi.fn(), requestSignInLink: vi.fn(), onAuthChange: vi.fn() }))
 
 import * as api from './api'
@@ -71,4 +71,11 @@ test('sendWhisper passes the table id, text, recipient ids and the token', async
 test('answerSideChat passes the table id, question id, answer and the token', async () => {
   await liveDeps.answerSideChat('t1', 'q1', true)
   expect(api.answerSideChat).toHaveBeenCalledWith('t1', 'q1', true, 'tok')
+})
+
+test('setCharacter and startSession pass the table id and the access token', async () => {
+  await liveDeps.setCharacter('t1', 'Thorin', 'A dwarf')
+  await liveDeps.startSession('t1')
+  expect(api.setCharacter).toHaveBeenCalledWith('t1', 'Thorin', 'A dwarf', 'tok')
+  expect(api.startSession).toHaveBeenCalledWith('t1', 'tok')
 })

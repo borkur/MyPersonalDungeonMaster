@@ -26,6 +26,10 @@ export interface Deps {
   listWhispers(tableId: string): Promise<session.Whisper[]>
   listSideChat(tableId: string): Promise<session.SideChatQuestion[]>
   answerSideChat(tableId: string, questionId: string, relevant: boolean): Promise<void>
+  listCharacters(tableId: string): Promise<session.Character[]>
+  hasOpenSession(tableId: string): Promise<boolean>
+  setCharacter(tableId: string, name: string, line: string): Promise<void>
+  startSession(tableId: string): Promise<void>
   getTable(tableId: string): Promise<session.TableInfo>
   subscribeTable(tableId: string, onChange: () => void): () => void
 }
@@ -57,6 +61,12 @@ export const liveDeps: Deps = {
   answerSideChat: async (id, questionId, relevant) => {
     await api.answerSideChat(id, questionId, relevant, await session.getAccessToken())
   },
+  listCharacters: session.listCharacters,
+  hasOpenSession: session.hasOpenSession,
+  setCharacter: async (id, name, line) => {
+    await api.setCharacter(id, name, line, await session.getAccessToken())
+  },
+  startSession: async (id) => api.startSession(id, await session.getAccessToken()),
   getTable: session.getTable,
   subscribeTable: session.subscribeTable,
 }

@@ -39,6 +39,7 @@ Fill in `.env`:
 | `PUBLIC_BASE_URL` | `http://localhost:5173`, the web app's address; it must match for CORS and join links |
 | `ANTHROPIC_API_KEY` | your key |
 | `EXTRACTOR_MODEL` | a model id, for example `claude-haiku-5-5` |
+| `NARRATOR_MODEL` | optional: a model id for the DM's narration, for example `claude-sonnet-5-5`. Unset: the service starts, but starting a session returns a 503 error |
 
 Then:
 

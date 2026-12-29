@@ -20,6 +20,8 @@ class Settings:
     cors_origins: tuple[str, ...] = ()
     # Emails allowed to create a table, lowercased. Optional; empty means no one can.
     creator_allowlist: tuple[str, ...] = ()
+    # Model id for the narrator tier. Optional; empty means no session can start.
+    narrator_model: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -45,4 +47,9 @@ class Settings:
             for e in os.environ.get("CREATOR_ALLOWLIST", "").split(",")
             if e.strip()
         )
-        return cls(**values, cors_origins=extra, creator_allowlist=allow)
+        return cls(
+            **values,
+            cors_origins=extra,
+            creator_allowlist=allow,
+            narrator_model=os.environ.get("NARRATOR_MODEL", "").strip(),
+        )

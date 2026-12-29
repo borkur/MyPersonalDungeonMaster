@@ -12,14 +12,20 @@ from dm.tables import (
     Answered,
     AuthError,
     BadRecipient,
+    Character,
     CreatedTable,
     Identity,
     InvalidLink,
     JoinLink,
     Member,
+    NoCharacter,
     NotAMember,
     NotCreator,
     NotSpeaker,
+    OpenedSession,
+    PartyEntry,
+    SessionNotOpen,
+    SessionOpen,
     StorageError,
     StoredMessage,
     TableClosed,
@@ -47,6 +53,7 @@ class FakeStore:
         self.calls = []
         self.fail = False
         self.fail_commit = False
+        self.commit_failures = 0  # the next n commit_scene calls fail
         self.names = {}
         self.tokens = {}  # token -> table id
         self.closed = set()
@@ -56,6 +63,10 @@ class FakeStore:
         self.relevance = {}  # message id -> marker
         self.messages = {}  # message id -> StoredMessage
         self.questions = {}  # question id -> dict
+        self.characters = {}  # member id -> Character
+        self.sessions = {}  # session id -> {"table": id, "open": bool}
+        self.npcs = []  # (session id, name, voice)
+        self.dm_messages = []  # (session id, npc_name, body, scope)
 
     def create_table(self, name, user_id):
         if self.fail:
@@ -172,6 +183,57 @@ class FakeStore:
         self.relevance[q["message"]] = "kept" if relevant else "dropped"
         return Answered(question_id, q["message"], relevant, "2026-12-18T00:00:00+00:00")
 
+    def set_character(self, table_id, user_id, name, line):
+        if self.fail:
+            raise StorageError("down")
+        mine = self.members.get((table_id, user_id))
+        if mine is None:
+            raise NotAMember()
+        old = self.characters.get(mine)
+        c = Character(old.character_id if old else uuid.uuid4(), mine, table_id, name, line)
+        self.characters[mine] = c
+        return c
+
+    def open_session(self, table_id, user_id):
+        if self.fail:
+            raise StorageError("down")
+        if self.creators.get(table_id) != user_id:
+            raise NotCreator()
+        if any(v["table"] == table_id and v["open"] for v in self.sessions.values()):
+            raise SessionOpen()
+        mine = self.members.get((table_id, user_id))
+        if mine not in self.characters:
+            raise NoCharacter()
+        sid = uuid.uuid4()
+        self.sessions[sid] = {"table": table_id, "open": True}
+        self.calls.append(("open_session", table_id, user_id))
+        return OpenedSession(sid, table_id, "2026-12-19T00:00:00+00:00")
+
+    def party(self, table_id):
+        if self.fail:
+            raise StorageError("down")
+        out = []
+        for (t, user), mid in self.members.items():
+            if t == table_id:
+                c = self.characters.get(mid)
+                out.append(PartyEntry(self.names.get(mid, "Ayla"), c and c.name, c and c.line))
+        return out
+
+    def commit_scene(self, session_id, npcs, messages):
+        if self.commit_failures:
+            self.commit_failures -= 1
+            raise StorageError("down")
+        if self.fail_commit:
+            raise StorageError("down")
+        s = self.sessions.get(session_id)
+        if s is None or not s["open"]:
+            raise SessionNotOpen()
+        for n in npcs:
+            self.npcs.append((session_id, n.name, n.voice))
+        for m in messages:
+            self.dm_messages.append((session_id, m.npc_name, m.body, "table"))
+        return len(messages)
+
     def whisper(self, table_id, user_id, body, recipient_ids):
         if self.fail:
             raise StorageError("down")
@@ -197,10 +259,11 @@ class FakeStore:
         return True
 
 
-def client(store=None, judge=None):
+def client(store=None, judge=None, narrator=None):
     store = store or FakeStore()
     app = create_app(
-        store, FakeVerifier(), "https://dm.example/", judge=judge, creator_allowlist=LISTED
+        store, FakeVerifier(), "https://dm.example/", judge=judge, creator_allowlist=LISTED,
+        narrator=narrator,
     )
     return JudgedClient(app, raise_server_exceptions=False), store
 

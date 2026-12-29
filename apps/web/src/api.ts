@@ -125,3 +125,17 @@ export function answerSideChat(
     { relevant },
   )
 }
+
+export interface SavedCharacter {
+  character_id: string
+  name: string
+  line: string
+}
+
+export function setCharacter(tableId: string, name: string, line: string, token: string): Promise<SavedCharacter> {
+  return request<SavedCharacter>(`/tables/${encodeURIComponent(tableId)}/character`, token, { name, line }, 'PUT')
+}
+
+export function startSession(tableId: string, token: string): Promise<void> {
+  return request<void>(`/tables/${encodeURIComponent(tableId)}/session`, token, {})
+}

@@ -24,8 +24,11 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
     members: { id: string; name: string; userId: string }[]
     whispers: { id: string; body: string; sender: string; recipients: string[] }[]
     link: { join_link: string; closed: boolean } | null
-    messages: { id: string; body: string; sender: string; dropped: boolean }[]
+    messages: { id: string; body: string; sender: string; npcName: string | null; fromDm: boolean; dropped: boolean }[]
+    characters: { id: string; memberId: string; name: string; line: string }[]
+    sessionOpen: boolean
     sideChat: { id: string; body: string; speakerUserId: string; answer: boolean | null }[]
+    createdBy: string
   }
   const [data, setData] = useState<Data | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -36,6 +39,9 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
   const [me, setMe] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [charName, setCharName] = useState('')
+  const [charLine, setCharLine] = useState('')
+  const charFilled = useRef(false)
 
   const latest = useRef(0)
   const reload = useRef<() => Promise<void>>(async () => {})
@@ -45,13 +51,15 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
     async function load() {
       const mine = ++latest.current
       try {
-        const [info, members, messages, whispers, sideChat, userId] = await Promise.all([
+        const [info, members, messages, whispers, sideChat, userId, characters, sessionOpen] = await Promise.all([
           deps.getTable(tableId),
           deps.listMembers(tableId),
           deps.listMessages(tableId),
           deps.listWhispers(tableId),
           deps.listSideChat(tableId),
           deps.getUserId(),
+          deps.listCharacters(tableId),
+          deps.hasOpenSession(tableId),
         ])
         let link: { join_link: string; closed: boolean } | null = null
         if (info.created_by === userId) {
@@ -62,7 +70,27 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
           }
         }
         if (cancelled || mine !== latest.current) return
-        setData({ name: info.name, dmTurn: info.dm_turn_started, members, whispers, link, messages, sideChat })
+        setData({
+          name: info.name,
+          dmTurn: info.dm_turn_started,
+          members,
+          whispers,
+          link,
+          messages,
+          sideChat,
+          characters,
+          sessionOpen,
+          createdBy: info.created_by,
+        })
+        if (!charFilled.current) {
+          charFilled.current = true
+          const myMember = members.find((m) => m.userId === userId)
+          const mine = characters.find((c) => c.memberId === myMember?.id)
+          if (mine) {
+            setCharName(mine.name)
+            setCharLine(mine.line)
+          }
+        }
         setMe(userId)
         setLoadError(null)
       } catch (e) {
@@ -143,6 +171,39 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
     }
   }
 
+  async function saveCharacter(e: React.FormEvent) {
+    e.preventDefault()
+    const name = validName(charName, 60)
+    const line = validName(charLine, 300)
+    if (!name || !line) {
+      setActionError('Enter a character name of 1 to 60 characters and a description of 1 to 300.')
+      return
+    }
+    setActionError(null)
+    setBusy(true)
+    try {
+      await deps.setCharacter(tableId, name, line)
+      await reload.current()
+    } catch (err) {
+      setActionError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function startSession() {
+    setActionError(null)
+    setBusy(true)
+    try {
+      await deps.startSession(tableId)
+      await reload.current()
+    } catch (err) {
+      setActionError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function dmTurn() {
     setActionError(null)
     try {
@@ -190,6 +251,35 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
           <li key={m.id}>{m.name || '(unnamed)'}</li>
         ))}
       </ul>
+      <ul aria-label="Characters">
+        {data.characters.map((c) => {
+          const owner = data.members.find((m) => m.id === c.memberId)
+          return (
+            <li key={c.id}>
+              <strong>{c.name}</strong> ({owner?.name || '(unnamed)'}): {c.line}
+            </li>
+          )
+        })}
+      </ul>
+      <form aria-label="Character" onSubmit={saveCharacter}>
+        <label>
+          Character name
+          <input value={charName} onChange={(e) => setCharName(e.target.value)} />
+        </label>
+        <label>
+          Character description
+          <input value={charLine} onChange={(e) => setCharLine(e.target.value)} />
+        </label>
+        <button type="submit" disabled={busy}>
+          Save character
+        </button>
+      </form>
+      {data.createdBy === me && !data.sessionOpen && (
+        <button type="button" disabled={busy} onClick={() => void startSession()}>
+          Start session
+        </button>
+      )}
+      {data.sessionOpen && <p role="status">A session is open.</p>}
       <ul aria-label="Messages">
         {data.messages.map((m) => (
           <li key={m.id}>
@@ -198,7 +288,8 @@ function TableView({ tableId, deps }: { tableId: string; deps: Deps }) {
                 ⊘{' '}
               </span>
             )}
-            <strong>{m.sender || '(unnamed)'}</strong> {m.dropped ? <em>{m.body}</em> : m.body}
+            <strong>{m.npcName ?? (m.fromDm ? 'DM' : m.sender || '(unnamed)')}</strong>{' '}
+            {m.dropped ? <em>{m.body}</em> : m.body}
           </li>
         ))}
       </ul>

@@ -12,3 +12,9 @@
 ## Deferred from: hosted check of the dropped-message display (2026-12-19)
 
 - After a deploy, a browser tab that was already open keeps running the old web code until it is reloaded. The service worker updates in the background (`registerType: 'autoUpdate'` in [apps/web/vite.config.ts](../../apps/web/vite.config.ts)) but does not reload open pages. On the hosted check the table creator's open tab showed a dropped message as plain text until a reload, while a freshly opened tab showed it in italics. Add a "new version available, reload" prompt or reload on activation when open tables matter across deploys.
+
+## Deferred from: review of story 3.1 (2026-12-29)
+
+- `commit_scene` checks only that the session is open, so two calls for one session append two opening scenes, and `for share` does not serialize concurrent commits [supabase/migrations/20261219000000_characters_sessions_scene.sql]. Nothing calls it twice today. Make it idempotent (a flag on `game_session`) before story 3.2 or any retry reuses it.
+- If the service restarts after a session opens but before the scene commits, the session stays open with no scene and nothing retries it; the table cannot end it until story 3.3 adds ending [services/dm/src/dm/scene.py, services/dm/src/dm/main.py]. Add a sweep or a retry control with story 3.3.
+- While the opening scene is pending (up to about three minutes with the retry) the web shows an open session and no messages, with no "the DM is thinking" state, so a slow scene looks like a stuck one [apps/web/src/App.tsx].

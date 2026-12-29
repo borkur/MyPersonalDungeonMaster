@@ -249,4 +249,56 @@ describe.skipIf(!configured)('Realtime under row-level security', () => {
     const hidden = await outsider.c.from('message').select('relevance').eq('id', msg.data!.id)
     expect(hidden.data).toEqual([])
   }, 60000)
+  it('delivers a committed scene (author-less DM messages) to members, not to outsiders', async () => {
+    const opts = { auth: { persistSession: false, autoRefreshToken: false } }
+    const service = createClient(URL!, SERVICE!, opts)
+    const [a, b, outsider] = [await makeUser(service), await makeUser(service), await makeUser(service)]
+    const created = await service.rpc('create_game_table', { p_name: 'Scene', p_user_id: a.id })
+    expect(created.error).toBeNull()
+    const row = (created.data as { game_table_id: string; member_id: string }[])[0]
+    const tableId = row.game_table_id
+    expect((await service.from('member').insert({ game_table_id: tableId, user_id: b.id, display_name: 'B' })).error).toBeNull()
+    expect((await service.rpc('set_character', { p_table_id: tableId, p_user_id: a.id, p_name: 'Thorin', p_line: 'A dwarf' })).error).toBeNull()
+    const opened = await service.rpc('open_session', { p_table_id: tableId, p_user_id: a.id })
+    expect(opened.error).toBeNull()
+    const sessionId = (opened.data as { session_id: string }[])[0].session_id
+
+    const seen = new Map<string, string[]>()
+    const subscribe = (name: string, client: SupabaseClient<any, any, any>) =>
+      new Promise<void>((resolve, reject) => {
+        const events: string[] = []
+        seen.set(name, events)
+        const timer = setTimeout(() => reject(new Error(`${name} did not subscribe`)), 10000)
+        client
+          .channel(`scene-${name}-${tableId}`)
+          .on(
+            'postgres_changes',
+            { event: 'INSERT', schema: 'public', table: 'message', filter: `game_table_id=eq.${tableId}` },
+            (p) => events.push(`${(p.new as { npc_name: string | null }).npc_name ?? 'dm'}`),
+          )
+          .subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+              clearTimeout(timer)
+              resolve()
+            }
+          })
+      })
+    await Promise.all([subscribe('a', a.c), subscribe('b', b.c), subscribe('outsider', outsider.c)])
+    await sleep(3000)
+
+    const done = await service.rpc('commit_scene', {
+      p_session_id: sessionId,
+      p_npcs: [{ name: 'Mara', voice: 'gravelly' }],
+      p_messages: [
+        { npc_name: null, body: 'Rain falls.' },
+        { npc_name: 'Mara', body: 'Sit down.' },
+      ],
+    })
+    expect(done.error).toBeNull()
+    await waitFor(() => (seen.get('a')?.length ?? 0) >= 2 && (seen.get('b')?.length ?? 0) >= 2)
+    await sleep(1500)
+    expect(seen.get('a')).toEqual(['dm', 'Mara'])
+    expect(seen.get('b')).toEqual(['dm', 'Mara'])
+    expect(seen.get('outsider')).toEqual([])
+  }, 60000)
 })

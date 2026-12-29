@@ -3,14 +3,14 @@ title: 'Members make characters and the creator opens a session with a narrated 
 type: feature
 ticket: 'story-members-make-characters-and-the-creator-opens-a-session-with'
 created: '2026-12-29'
-status: draft
-baseline_revision: ''
+status: built
+baseline_revision: '953b68428adc0935366e6c9c0e92177e98119a3b'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md, _bmad-output/initiative-my-personal-dungeon-master/tickets/epic-scene-play/epic-scene-play.md]
 ---
@@ -81,6 +81,21 @@ context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-perso
 ## Plan Change Log
 
 ## Review Triage Log
+
+Quick review, one pass.
+
+| Verdict | Route | Finding and evidence |
+|---|---|---|
+| medium | patch | A failure in `party()` or the scene commit posted no pause notice (E03-REQ-24). Fixed: any failure ends in the notice; tests added. |
+| medium | patch | The scene ran on the shared request threadpool for up to about 180 s. Fixed: its own two-worker pool, drained in tests. |
+| low | patch | Narrator token counts were discarded; story 3.3 needs them. Fixed: logged, summed over attempts. |
+| medium | defer | `commit_scene` can be called twice for one session; story 3.2 may reuse it. Deferred. |
+| medium | defer | A process death after the session opens leaves it open with no scene and nothing retries. Deferred; 3.3 adds ending a session. |
+| low | defer | No "the DM is thinking" state while the opening scene is pending. Deferred. |
+| low | rejected | An NPC may be named "DM" or after a member: unlikely, and the fix adds branches. |
+| low | rejected | A non-creator gets 503 before 403 when no narrator is configured: leaks nothing. |
+| false | rejected | INV-8 held only by the prompt: the epic records that INV-8 is held as narration, not arithmetic, until epic-rules-lookup. |
+| false | rejected | The one-open invariant race: the table row lock and the partial unique index both hold. RLS and grants on the new tables are correct. |
 
 ## Design Notes
 

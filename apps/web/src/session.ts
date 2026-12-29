@@ -90,6 +90,10 @@ export interface TableMessage {
   body: string
   created_at: string
   sender: string
+  /** The NPC speaking, or null for a member or the DM's narration (a message with no author and no NPC). */
+  npcName: string | null
+  /** True for a DM or NPC message: it has no member author. */
+  fromDm: boolean
   /** True when the DM judged the message off-topic (marker `dropped`). Null or other markers: false. */
   dropped: boolean
 }
@@ -100,7 +104,7 @@ export const MESSAGE_LIMIT = 1000 // the service's PostgREST max_rows; the newes
 export async function listMessages(tableId: string): Promise<TableMessage[]> {
   const { data, error } = await supabase()
     .from('message')
-    .select('id, body, created_at, relevance, member:member!member_id(display_name)')
+    .select('id, body, created_at, relevance, npc_name, member:member!member_id(display_name)')
     .eq('game_table_id', tableId)
     .eq('scope', 'table') // the policy also returns the caller's whispers; the shared area shows table messages only
     .order('created_at', { ascending: false })
@@ -111,6 +115,7 @@ export async function listMessages(tableId: string): Promise<TableMessage[]> {
     body: string
     created_at: string
     relevance: string | null
+    npc_name?: string | null
     member: { display_name: string } | null
   }
   return ((data ?? []) as unknown as Row[]).reverse().map((r) => ({
@@ -118,6 +123,8 @@ export async function listMessages(tableId: string): Promise<TableMessage[]> {
     body: r.body,
     created_at: r.created_at,
     sender: r.member?.display_name ?? '',
+    npcName: r.npc_name ?? null,
+    fromDm: r.member === null,
     dropped: r.relevance === 'dropped',
   }))
 }
@@ -194,6 +201,40 @@ export async function listSideChat(tableId: string): Promise<SideChatQuestion[]>
   }))
 }
 
+export interface Character {
+  id: string
+  memberId: string
+  name: string
+  line: string
+}
+
+/** Read-only; every member may read the table's characters (row-level security). */
+export async function listCharacters(tableId: string): Promise<Character[]> {
+  const { data, error } = await supabase()
+    .from('character')
+    .select('id, member_id, name, line')
+    .eq('game_table_id', tableId)
+    .order('updated_at', { ascending: true })
+  if (error) throw new Error('Could not load the characters.')
+  return ((data ?? []) as { id: string; member_id: string; name: string; line: string }[]).map((r) => ({
+    id: r.id,
+    memberId: r.member_id,
+    name: r.name,
+    line: r.line,
+  }))
+}
+
+/** Read-only. True when the table has a session that has not ended. */
+export async function hasOpenSession(tableId: string): Promise<boolean> {
+  const { data, error } = await supabase()
+    .from('game_session')
+    .select('id')
+    .eq('game_table_id', tableId)
+    .is('ended_at', null)
+  if (error) throw new Error('Could not load the session.')
+  return (data ?? []).length > 0
+}
+
 export interface TableInfo {
   name: string
   dm_turn_started: boolean
@@ -232,6 +273,16 @@ export function subscribeTable(tableId: string, onChange: () => void): () => voi
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'side_chat_question', filter: `game_table_id=eq.${tableId}` },
+      () => onChange(),
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'character', filter: `game_table_id=eq.${tableId}` },
+      () => onChange(),
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'game_session', filter: `game_table_id=eq.${tableId}` },
       () => onChange(),
     )
     .on(

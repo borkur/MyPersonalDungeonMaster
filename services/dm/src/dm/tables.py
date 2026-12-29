@@ -43,6 +43,58 @@ class StoredMessage:
     created_at: str
 
 
+class NoCharacter(Exception):
+    """The creator has no character, so no session can open."""
+
+
+class SessionOpen(Exception):
+    """A session is already open at the table."""
+
+
+class SessionNotOpen(Exception):
+    """The session is not open (INV-4): nothing may be committed for it."""
+
+
+@dataclass(frozen=True)
+class Character:
+    character_id: UUID
+    member_id: UUID
+    table_id: UUID
+    name: str
+    line: str
+
+
+@dataclass(frozen=True)
+class OpenedSession:
+    session_id: UUID
+    table_id: UUID
+    opened_at: str
+
+
+@dataclass(frozen=True)
+class PartyEntry:
+    """One member of the table: the display name, and the character if they made one."""
+
+    display_name: str
+    character_name: str | None
+    line: str | None
+
+
+@dataclass(frozen=True)
+class NpcEntry:
+    name: str
+    voice: str
+
+
+@dataclass(frozen=True)
+class DmMessage:
+    """A message from the DM or one of its NPCs: no member author. The scope is never a field:
+    the store always writes `table` (AD-6)."""
+
+    body: str
+    npc_name: str | None = None
+
+
 class NotSpeaker(Exception):
     """The user is not the member who sent the message the question is about."""
 
@@ -107,6 +159,16 @@ class TableStore(Protocol):
     def post_side_chat_question(self, message_id: UUID, body: str) -> UUID | None: ...
 
     def member_display_name(self, member_id: UUID) -> str: ...
+
+    def set_character(self, table_id: UUID, user_id: str, name: str, line: str) -> Character: ...
+
+    def open_session(self, table_id: UUID, user_id: str) -> OpenedSession: ...
+
+    def party(self, table_id: UUID) -> list[PartyEntry]: ...
+
+    def commit_scene(
+        self, session_id: UUID, npcs: list[NpcEntry], messages: list[DmMessage]
+    ) -> int: ...
 
     def answer_side_chat_question(
         self, table_id: UUID, question_id: UUID, user_id: str, relevant: bool
@@ -336,6 +398,86 @@ class SupabaseTableStore:
                 raise NotSpeaker() from None
             if code == "DM409":
                 raise AlreadyAnswered() from None
+            raise StorageError(type(exc).__name__) from None
+
+    def set_character(self, table_id: UUID, user_id: str, name: str, line: str) -> Character:
+        try:
+            res = self._client.rpc(
+                "set_character",
+                {"p_table_id": str(table_id), "p_user_id": user_id, "p_name": name, "p_line": line},
+            ).execute()
+            row = res.data[0] if isinstance(res.data, list) else res.data
+            return Character(
+                UUID(row["character_id"]),
+                UUID(row["member_id"]),
+                UUID(row["game_table_id"]),
+                row["name"],
+                row["line"],
+            )
+        except Exception as exc:
+            if getattr(exc, "code", None) == "DM403":
+                raise NotAMember() from None
+            raise StorageError(type(exc).__name__) from None
+
+    def open_session(self, table_id: UUID, user_id: str) -> OpenedSession:
+        try:
+            res = self._client.rpc(
+                "open_session", {"p_table_id": str(table_id), "p_user_id": user_id}
+            ).execute()
+            row = res.data[0] if isinstance(res.data, list) else res.data
+            return OpenedSession(UUID(row["session_id"]), UUID(row["game_table_id"]), row["opened_at"])
+        except Exception as exc:
+            code = getattr(exc, "code", None)
+            if code == "DM403":
+                raise NotCreator() from None
+            if code == "DM409":
+                raise SessionOpen() from None
+            if code == "DM422":
+                raise NoCharacter() from None
+            raise StorageError(type(exc).__name__) from None
+
+    def party(self, table_id: UUID) -> list[PartyEntry]:
+        try:
+            members = (
+                self._client.table("member")
+                .select("id, display_name, created_at")
+                .eq("game_table_id", str(table_id))
+                .order("created_at")
+                .execute()
+                .data
+            )
+            chars = (
+                self._client.table("character")
+                .select("member_id, name, line")
+                .eq("game_table_id", str(table_id))
+                .execute()
+                .data
+            )
+        except Exception as exc:
+            raise StorageError(type(exc).__name__) from None
+        by_member = {c["member_id"]: c for c in chars}
+        out = []
+        for m in members:
+            c = by_member.get(m["id"])
+            out.append(PartyEntry(m["display_name"], c["name"] if c else None, c["line"] if c else None))
+        return out
+
+    def commit_scene(
+        self, session_id: UUID, npcs: list[NpcEntry], messages: list[DmMessage]
+    ) -> int:
+        try:
+            res = self._client.rpc(
+                "commit_scene",
+                {
+                    "p_session_id": str(session_id),
+                    "p_npcs": [{"name": n.name, "voice": n.voice} for n in npcs],
+                    "p_messages": [{"npc_name": m.npc_name, "body": m.body} for m in messages],
+                },
+            ).execute()
+            return int(res.data)
+        except Exception as exc:
+            if getattr(exc, "code", None) == "DM409":
+                raise SessionNotOpen() from None
             raise StorageError(type(exc).__name__) from None
 
 

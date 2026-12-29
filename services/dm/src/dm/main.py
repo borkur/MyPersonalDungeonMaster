@@ -19,14 +19,17 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from dm.config import Settings
 from dm.llm import ClaudeAdapter
 from dm.relevance import RelevanceJudge, Verdict, question_text
+from dm.scene import SceneNarrator
 from dm.tables import (
     AlreadyAnswered,
     AuthError,
     BadRecipient,
     InvalidLink,
+    NoCharacter,
     NotAMember,
     NotCreator,
     NotSpeaker,
+    SessionOpen,
     StorageError,
     TableClosed,
     SupabaseTableStore,
@@ -105,6 +108,27 @@ class PostMessageRequest(BaseModel):
         return v  # stored exactly as sent
 
 
+class CharacterRequest(BaseModel):
+    name: str
+    line: str
+
+    @field_validator("name")
+    @classmethod
+    def _name_bounds(cls, v: str) -> str:
+        v = v.strip()
+        if not v or len(v) > 60 or "\x00" in v:
+            raise ValueError("name must be 1 to 60 characters")
+        return v
+
+    @field_validator("line")
+    @classmethod
+    def _line_bounds(cls, v: str) -> str:
+        v = v.strip()
+        if not v or len(v) > 300 or "\x00" in v:
+            raise ValueError("line must be 1 to 300 characters")
+        return v
+
+
 class AnswerRequest(BaseModel):
     relevant: bool
 
@@ -151,6 +175,7 @@ def web_origin(base_url: str) -> str:
 
 
 JUDGE_WORKERS = 4
+SCENE_WORKERS = 2
 
 
 def create_app(
@@ -160,18 +185,31 @@ def create_app(
     extra_origins: tuple[str, ...] = (),
     judge: RelevanceJudge | None = None,
     creator_allowlist: Collection[str] | None = None,
+    narrator: SceneNarrator | None = None,
 ) -> FastAPI:
-    """`judge` None means shared messages are not judged and stay pending (nothing is kept)."""
+    """`judge` None means shared messages are not judged and stay pending (nothing is kept).
+    `narrator` None means no session can start (503)."""
     if store is None or verifier is None or public_base_url is None:
         settings = Settings.from_env()
         if creator_allowlist is None:
             creator_allowlist = settings.creator_allowlist
-        judge = judge or RelevanceJudge(
-            ClaudeAdapter(settings.anthropic_api_key, {"extractor": settings.extractor_model})
+        models = {"extractor": settings.extractor_model}
+        if settings.narrator_model:
+            models["narrator"] = settings.narrator_model
+        adapter = ClaudeAdapter(
+            settings.anthropic_api_key,
+            models,
+            tier_max_tokens={"narrator": 4096},
+            tier_timeouts={"narrator": 90.0},
         )
+        judge = judge or RelevanceJudge(adapter)
         store = store or SupabaseTableStore(
             settings.supabase_url, settings.supabase_service_role_key
         )
+        if narrator is None and settings.narrator_model:
+            narrator = SceneNarrator(adapter, store)
+        if narrator is None:
+            log.warning("narrator_model_unset", extra={"fields": {"effect": "sessions cannot start"}})
         verifier = verifier or SupabaseTokenVerifier(
             settings.supabase_url, settings.supabase_anon_key
         )
@@ -193,7 +231,7 @@ def create_app(
         allow_origins=list(
             dict.fromkeys([web_origin(public_base_url), *map(web_origin, extra_origins)])
         ),
-        allow_methods=["POST", "GET"],
+        allow_methods=["POST", "GET", "PUT"],
         allow_headers=["Authorization", "Content-Type"],
     )
 
@@ -308,6 +346,10 @@ def create_app(
             return error_response(403, "not_a_member", "You are not a member of this table.")
         except NotCreator:
             return error_response(403, "not_creator", "Only the table's creator can do this.")
+        except NoCharacter:
+            return error_response(422, "no_character", "Make your character before starting a session.")
+        except SessionOpen:
+            return error_response(409, "session_open", "A session is already open at this table.")
         except NotSpeaker:
             return error_response(403, "not_speaker", "Only the member who sent the message can answer.")
         except AlreadyAnswered:
@@ -329,8 +371,16 @@ def create_app(
         judging.add(fut)
         fut.add_done_callback(judging.discard)
 
+    # A scene call can block for minutes, so scenes get their own two threads as well.
+    scene_pool = ThreadPoolExecutor(max_workers=SCENE_WORKERS, thread_name_prefix="scene")
+
+    def _submit_scene(session_id: UUID, table_id: UUID) -> None:
+        fut = scene_pool.submit(narrator.open_scene, session_id, table_id)
+        judging.add(fut)
+        fut.add_done_callback(judging.discard)
+
     def _drain_judging() -> None:
-        """For tests: wait until every queued judgment has finished."""
+        """For tests: wait until every queued judgment and scene has finished."""
         wait_futures(list(judging))
 
     app.state.drain_judging = _drain_judging
@@ -420,6 +470,41 @@ def create_app(
             }
 
         return _table_action(table_id, request, act)
+
+    @app.put("/tables/{table_id}/character")
+    def put_character(table_id: str, body: CharacterRequest, request: Request):
+        def act(parsed_id: UUID, user_id: str):
+            c = store.set_character(parsed_id, user_id, body.name, body.line)
+            log.info("character_set", extra={"fields": {"table_id": str(parsed_id)}})
+            return {
+                "character_id": str(c.character_id),
+                "member_id": str(c.member_id),
+                "name": c.name,
+                "line": c.line,
+            }
+
+        return _table_action(table_id, request, act)
+
+    @app.post("/tables/{table_id}/session", status_code=201)
+    def start_session(table_id: str, request: Request, background: BackgroundTasks):
+        def act(parsed_id: UUID, user_id: str):
+            if narrator is None:
+                return error_response(
+                    503, "narrator_unavailable", "The DM has no narrator model configured, so a session cannot start."
+                )
+            opened = store.open_session(parsed_id, user_id)
+            background.add_task(_submit_scene, opened.session_id, parsed_id)
+            log.info("session_opened", extra={"fields": {"table_id": str(parsed_id)}})
+            return JSONResponse(
+                status_code=201,
+                content={
+                    "session_id": str(opened.session_id),
+                    "table_id": str(opened.table_id),
+                    "opened_at": opened.opened_at,
+                },
+            )
+
+        return _creator_action(table_id, request, act)
 
     @app.post("/tables/{table_id}/dm-turn")
     def start_dm_turn(table_id: str, request: Request):

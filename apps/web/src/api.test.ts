@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { ApiError, NetworkError, createTable, getJoinLink, getJoinTarget, joinTable, revokeJoinLink, setTableClosed } from './api'
+import { ApiError, NetworkError, createTable, getJoinLink, getJoinTarget, joinTable, revokeJoinLink, setCharacter, setTableClosed, startSession } from './api'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -105,4 +105,20 @@ test('answerSideChat posts the answer to the question path and surfaces 409 and 
   expect(JSON.parse(init.body)).toEqual({ relevant: true })
   await expect(answerSideChat('t1', 'q1', false, 'tok')).rejects.toMatchObject({ status: 409, code: 'already_answered' })
   await expect(answerSideChat('t1', 'q1', false, 'tok')).rejects.toMatchObject({ status: 403, code: 'not_speaker' })
+})
+
+describe('character and session calls', () => {
+  it('PUTs the character and POSTs the session with the bearer token', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) })
+    vi.stubGlobal('fetch', fetchMock)
+    await setCharacter('t 1', 'Thorin', 'A dwarf', 'tok')
+    await startSession('t 1', 'tok')
+    const [put, post] = fetchMock.mock.calls
+    expect(put[0]).toMatch(/\/tables\/t%201\/character$/)
+    expect(put[1].method).toBe('PUT')
+    expect(JSON.parse(put[1].body)).toEqual({ name: 'Thorin', line: 'A dwarf' })
+    expect(put[1].headers.Authorization).toBe('Bearer tok')
+    expect(post[0]).toMatch(/\/tables\/t%201\/session$/)
+    expect(post[1].method).toBe('POST')
+  })
 })
