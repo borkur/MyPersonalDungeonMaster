@@ -263,6 +263,19 @@ class FakeStore:
             "session": {"open": sid is not None, "spend_micros": self.spend.get(sid, 0) if sid else 0},
         }
 
+    def admin_judged_messages(self, table_id):
+        if self.fail:
+            raise StorageError("down")
+        if table_id not in self.creators:
+            return None
+        rows = []
+        for d in self.decisions:
+            if d.table_id == table_id and d.kind == "judge" and d.input is not None:
+                text = None if d.cut else json.loads(d.input)["message"]
+                rows.append({"text": text, "verdict": d.outcome, "model": d.model,
+                             "prompt_version": d.prompt_version, "error": d.error, "created_at": None})
+        return rows
+
     def open_session_spend(self, table_id):
         if self.fail_spend:
             raise StorageError("down")
@@ -1500,3 +1513,26 @@ def test_admin_paths_refuse_writes():
         for path in ("/admin/tables", f"/admin/tables/{t}"):
             assert getattr(c, method)(path, headers=AUTH).status_code in (404, 405)
     assert store.calls == []
+
+
+def test_admin_judged_export_is_admin_only_and_carries_the_version():  # E18-REQ-03
+    import dm.relevance as rel
+    from dm.decisions import record_call
+    from dm.spend import Pricing
+    from dm.tables import Decision
+
+    c, store = admin_client(("gm@example.test",))
+    tid = uuid.uuid4()
+    store.add_table(tid, creator=USER)
+    record_call(store, Pricing(), tid, None, "judge", "extractor", "m", json.dumps({"message": "hello"}),
+                '{"verdict": "relevant"}', None, "relevant", None, rel.PROMPT_VERSION)
+    store.record_decision(Decision(tid, None, "reply", "narrator", "m", "x", "y"))
+    r = c.get(f"/admin/tables/{tid}/judged", headers=AUTH)
+    assert r.status_code == 200
+    assert r.json()["messages"] == [{"text": "hello", "verdict": "relevant", "model": "m",
+                                     "prompt_version": rel.PROMPT_VERSION, "error": None, "created_at": None}]
+    assert c.get(f"/admin/tables/{uuid.uuid4()}/judged", headers=AUTH).status_code == 404
+    assert c.get("/admin/tables/not-a-uuid/judged", headers=AUTH).status_code == 404
+    assert c.get(f"/tables/{tid}/judged").status_code in (401, 404)
+    member, _ = admin_client(("other@example.test",))
+    assert member.get(f"/admin/tables/{tid}/judged", headers=AUTH).status_code == 403

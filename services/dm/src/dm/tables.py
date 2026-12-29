@@ -118,6 +118,7 @@ class Decision:
     outcome: str = "ok"  # ok, a verdict, or the cause of a stop
     error: str | None = None
     cut: bool = False
+    prompt_version: str | None = None  # judge entries: hash of the judge's system prompt
 
 
 @dataclass(frozen=True)
@@ -250,6 +251,10 @@ class TableStore(Protocol):
 
     def admin_table_view(self, table_id: UUID) -> dict | None:
         """One table's DM context, read only; None for an unknown table."""
+
+    def admin_judged_messages(self, table_id: UUID) -> list[dict] | None:
+        """A table's judge entries, oldest first: text, verdict, model, prompt_version, error,
+        created_at. None for an unknown table."""
 
     def commit_scene(
         self, session_id: UUID, npcs: list[NpcEntry], messages: list[DmMessage]
@@ -629,6 +634,13 @@ class SupabaseTableStore:
         except Exception as exc:
             raise StorageError(type(exc).__name__) from None
 
+    def admin_judged_messages(self, table_id: UUID) -> list[dict] | None:
+        try:
+            res = self._client.rpc("admin_judged_messages", {"p_table_id": str(table_id)}).execute()
+            return None if res.data is None else list(res.data)
+        except Exception as exc:
+            raise StorageError(type(exc).__name__) from None
+
     def record_decision(self, entry: "Decision") -> None:
         try:
             self._client.rpc(
@@ -647,6 +659,7 @@ class SupabaseTableStore:
                     "p_outcome": entry.outcome,
                     "p_error": entry.error,
                     "p_cut": entry.cut,
+                    "p_prompt_version": entry.prompt_version,
                 },
             ).execute()
         except Exception as exc:

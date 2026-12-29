@@ -88,3 +88,28 @@ def test_entries_are_cut_and_deleted_with_their_table():  # E17-REQ-11, 14
     assert len(row["input"]) == 30_000 == len(row["output"]) and row["cut"] is True
     rest(SERVICE, "game_table", method="DELETE", params={"id": f"eq.{table_id}"})
     assert log_rows(table_id) == []
+
+
+def test_judged_export_has_text_and_version_and_refuses_members():  # E18-REQ-01..03
+    c, store = make()
+    table_id, a, b = table_with_two_members(c)
+    tid = uuid.UUID(table_id)
+    c.post(f"/tables/{table_id}/messages", json={"body": "I draw my sword"}, headers=bearer(a))
+    c.app.state.drain_judging()
+    record(store, Decision(tid, None, "judge", "extractor", "m", json.dumps({"message": "old prompt"}),
+                           '{"verdict": "unsure"}', outcome="unsure", prompt_version="oldversion1"))
+    record(store, Decision(tid, None, "reply", "narrator", "m", "not a judge entry", "x"))
+    admin = admin_token()
+    r = c.get(f"/admin/tables/{table_id}/judged", headers=bearer(admin))
+    assert r.status_code == 200
+    rows = r.json()["messages"]
+    assert [(m["text"], m["verdict"]) for m in rows] == [("I draw my sword", "relevant"), ("old prompt", "unsure")]
+    assert rows[0]["prompt_version"] and rows[0]["prompt_version"] != rows[1]["prompt_version"] == "oldversion1"
+    assert rows[0]["model"]
+    assert c.get(f"/admin/tables/{table_id}/judged", headers=bearer(a)).status_code == 403
+    assert c.get(f"/admin/tables/{table_id}/judged").status_code == 401
+    assert c.get(f"/admin/tables/{uuid.uuid4()}/judged", headers=bearer(admin)).status_code == 404
+    for key in (ANON, a):  # the export function is service-only
+        r = httpx.post(f"{URL}/rest/v1/rpc/admin_judged_messages",
+                       headers={"apikey": ANON, "Authorization": f"Bearer {key}"}, json={"p_table_id": table_id})
+        assert r.status_code in (401, 403, 404)

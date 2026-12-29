@@ -45,3 +45,7 @@
 - Ceiling and cap stops add one log row per press or message and can push earlier entries out of the 100 the view shows; collapse repeats, and page the list [`services/dm/src/dm/decisions.py` `record_stop`, `admin_table_view`].
 - The admin response can reach several MB (100 entries of up to 30,000 characters each way); send the text only when an entry is expanded.
 - Failed-call entries carry an empty model id, entry text columns are unbounded, and a NUL character in model output makes its entry insert fail (swallowed) [`scene.py` `_generate`, `dm_decision`].
+
+## Deferred from: story 18.1 review (2026-12-29)
+
+- `admin_judged_messages` reads the judged text with `input::jsonb`, so one judge entry whose input is not JSON would fail the whole export; guard the cast if story 2 changes the judge input format [`supabase/migrations/20261224000000_judge_prompt_version.sql`].

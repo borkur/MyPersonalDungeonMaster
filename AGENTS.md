@@ -18,5 +18,6 @@ A Dungeon Master for the rest of us. Stack: a Python DM service (`services/dm/`)
 - Image: `docker build -t dm services/dm`, configured only by the environment variables in `.env.example`.
 - Web app: React, TypeScript, Vite in `apps/web/`. Install `cd apps/web && npm install`; test `npm test`; build `npm run build`; run `cp .env.example .env` (fill in `VITE_SUPABASE_ANON_KEY` from `supabase status -o env`) then `npm run dev` (http://localhost:5173, which must equal the DM service `PUBLIC_BASE_URL` for CORS). Installable PWA: `npm run build && npm run preview`. Image: `docker build -t web --build-arg VITE_DM_URL=... --build-arg VITE_SUPABASE_URL=... --build-arg VITE_SUPABASE_ANON_KEY=... apps/web`, then `docker run -p 8080:8080 web` (nginx, SPA fallback, `PORT` env).
 
+- Measure the relevance judge offline: `cd services/dm && uv run --env-file .env python -m dm.judge_eval evals/starter.jsonl` (the harness does not load `.env` itself; inline `ANTHROPIC_API_KEY=... EXTRACTOR_MODEL=...` also works; needs `ANTHROPIC_API_KEY` and `EXTRACTOR_MODEL`; writes nothing to Supabase). Real labelled talk goes in `services/dm/labelled/`, which git ignores; never commit it. See `HOWTO.md`.
 - Hosting: Cloud Run runbook and deploy script in `deploy/README.md`.
 <!-- /bmad:context -->

@@ -486,7 +486,7 @@ def create_app(
             finally:
                 record_call(
                     store, pricing, msg.table_id, spend.session_id if spend else None, "judge", "extractor",
-                    j.model, j.input, j.output, j.usage, j.verdict.value, j.error,
+                    j.model, j.input, j.output, j.usage, j.verdict.value, j.error, j.prompt_version,
                 )
         except Exception as exc:
             # The message stays pending, which keeps nothing as table talk.
@@ -679,6 +679,20 @@ def create_app(
             if view is None:
                 return error_response(404, "not_found", "No such table.")
             return {**view, "ceiling_micros": limits.ceiling_micros}
+
+        return admin_only(request, act)
+
+    @app.get("/admin/tables/{table_id}/judged")
+    def admin_judged(table_id: str, request: Request):
+        def act():
+            try:
+                parsed = UUID(table_id)
+            except ValueError:
+                return error_response(404, "not_found", "No such table.")
+            rows = store.admin_judged_messages(parsed)
+            if rows is None:
+                return error_response(404, "not_found", "No such table.")
+            return {"messages": rows}
 
         return admin_only(request, act)
 

@@ -101,3 +101,18 @@ The DM image is configured only by the variables in `services/dm/.env.example`.
 ## Host it
 
 Follow [`deploy/README.md`](deploy/README.md) to run both services on Google Cloud Run with a hosted Supabase project. That guide includes the one-time hosted sign-in settings.
+
+## Measuring the relevance judge
+
+The offline harness scores the current judge on a labelled file and writes nothing to Supabase:
+
+```
+cd services/dm
+uv run --env-file .env python -m dm.judge_eval evals/starter.jsonl
+```
+
+The harness does not load `.env` itself, so pass `--env-file .env` (as for the service). Alternatively set the variables inline: `ANTHROPIC_API_KEY=... EXTRACTOR_MODEL=... uv run python -m dm.judge_eval evals/starter.jsonl`. With the extractor prices unset the report says cost is not meaningful. Latency covers successful calls only.
+
+A labelled file is JSON Lines: `{"text": "...", "label": "game" | "off-topic" | "unsure", "argues_for": optional label}`. The report gives per-label precision and recall with 95 percent Wilson intervals, the share asked (judged unsure), failures, cost at the `EXTRACTOR_*_PRICE` prices, median and 95th percentile latency, and how many self-arguing messages got the label they argue for. `evals/starter.jsonl` holds hand-written messages only. Put real labelled table talk in `services/dm/labelled/`, which git ignores; never commit it. The harness sends the file's messages to the configured model provider and nowhere else.
+
+Every judge entry in the decision log stores a `prompt_version` (a short hash of the judge's system prompt). The admin-only `GET /admin/tables/{id}/judged` returns a table's judged messages with verdict, model and version, oldest first, to help build a labelled file. A judge call that failed shows verdict `unsure` with a non-empty `error` field, so skip or check those rows when building a labelling file.

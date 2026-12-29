@@ -228,3 +228,6 @@ apps/web/*.tsbuildinfo
 
 # Deploy inputs
 deploy/.env
+
+# Real labelled table talk (story 18.1): never committed.
+services/dm/labelled/

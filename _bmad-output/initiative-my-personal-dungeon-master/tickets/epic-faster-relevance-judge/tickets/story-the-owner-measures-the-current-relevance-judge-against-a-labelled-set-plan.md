@@ -3,14 +3,14 @@ title: 'The owner measures the current relevance judge against a labelled set'
 type: feature
 ticket: 'story-the-owner-measures-the-current-relevance-judge-against-a-labelled-set'
 created: '2026-12-29'
-status: draft
-baseline_revision: ''
+status: built
+baseline_revision: '3b8050751655b8f79648f4fb8e2de69ee906ff14'
 route: full
 route_source: auto
 risk: low
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: auto
+lenses_ran: [quick]
 review_loop_iteration: 0
 context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master/arch-spine-my-personal-dungeon-master.md, _bmad-output/initiative-my-personal-dungeon-master/tickets/epic-faster-relevance-judge/epic-faster-relevance-judge.md, _bmad-output/initiative-my-personal-dungeon-master/research-relevance-classification-with-a-cheap-mo/research-relevance-classification-with-a-cheap-mo.md, _bmad-output/initiative-my-personal-dungeon-master/deferred-work.md]
 ---
@@ -74,6 +74,16 @@ context: [_bmad-output/initiative-my-personal-dungeon-master/arch-spine-my-perso
 ## Plan Change Log
 
 ## Review Triage Log
+
+Quick review (one reviewer). All of E18-REQ-01..10 met; scoring maths, privacy and the unchanged live judge confirmed.
+
+| Verdict | Route | Finding and evidence |
+|---|---|---|
+| low | patch | Unset extractor prices printed a silent $0 cost. The report now says cost is not meaningful. |
+| low | patch | Failed calls skewed the latency percentiles. Excluded; the sample count and method are printed. |
+| low | patch | Docs gave the command without `--env-file .env`, and did not say a failed judge call shows as `unsure` with an error in the export. Fixed. |
+| info | note | The plan says kind `judgment`; the log and the export use `judge`, and they match. The frozen block is human-owned and was left as written. |
+| info | defer | The export would fail on one non-JSON judge input; every writer emits JSON today. |
 
 ## Design Notes
 

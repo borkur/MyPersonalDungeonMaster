@@ -35,13 +35,14 @@ def record(store: TableStore, entry: Decision) -> None:
 def record_call(
     store: TableStore, pricing: Pricing, table_id: UUID, session_id: UUID | None, kind: str, tier: str,
     model: str, input: str, output: str | None, usage: Usage | None, outcome: str, error: str | None,
+    prompt_version: str | None = None,
 ) -> None:
     """One model call. A failed call or invalid output stores the error label and no output."""
     try:
         entry = Decision(
             table_id, session_id, kind, tier, model, input, output if error is None else None,
             usage.input_tokens if usage else 0, usage.output_tokens if usage else 0,
-            pricing.cost_micros(tier, usage), outcome, error,
+            pricing.cost_micros(tier, usage), outcome, error, False, prompt_version,
         )
     except Exception as exc:
         log.error(
